@@ -14,3 +14,6 @@ the detail.
 | A7 | 2026-12-14 | Langfuse and Keycloak run in optional Compose profiles; tests use locally signed JWTs with the same claims | Always-on | 16 GB RAM budget with an 8B model loaded |
 | A8 | 2026-12-14 | Work on `main` with one local commit per phase; nothing pushed | Branch + PR per phase | Pushing creates a public repo, an outward-facing action left for the user |
 | A9 | 2026-12-14 | Repo docs in Markdown under /docs | HTML docs | The project prompt requires Markdown + Mermaid rendering on GitHub |
+| A10 | 2026-12-14 | Phase 1 alternatives written directly in ADR 0003 rather than by a separate planning subagent | Planning subagent | Same output, fewer tokens; ADR records all three options |
+| A11 | 2026-12-14 | Tool calls run inside the worker's run task, not as separate Celery tasks | One Celery task per tool call | Run is already off the API path; per-tool tasks add a hop with no gain for sub-10 s mock tools |
+| A12 | 2026-12-14 | Biscuit tokens, pgvector, LangChain model classes (ADR 0004-0006) | See ADRs | See ADRs |

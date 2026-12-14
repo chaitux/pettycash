@@ -12,3 +12,10 @@
   targets), ADR 0002 ($0 stack with licenses), `assumptions.md`.
 - Decided: finance back-office domain, Valkey over Redis, heavy services in optional profiles.
 - Next: Phase 1 system design (token format, model, vector store ADRs).
+
+## Phase 1 - System design (2026-12-14)
+- Done: `02-system-design.md` (architecture, topology, token flow, state, memory, tools, HITL, five
+  sequences, ERD and tables, API, queues, capacity estimate, concurrency). ADRs 0003-0006.
+- Decided: graph in Celery workers; Biscuit tokens (spike passed); pgvector; LangChain chat models with
+  local fallback. Caveat values come only from trusted data.
+- Next: Phase 2 security design.
