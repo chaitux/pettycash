@@ -1,7 +1,7 @@
 """Print fresh secrets as .env lines.
 
-    python -m agentorch.tokens.keys >> .env          # app keys
-    python -m agentorch.tokens.keys --obs >> .env    # self-hosted Langfuse stack (make up-obs)
+python -m agentorch.tokens.keys >> .env          # app keys
+python -m agentorch.tokens.keys --obs >> .env    # self-hosted Langfuse stack (make up-obs)
 """
 
 import base64

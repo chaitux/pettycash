@@ -10,7 +10,9 @@ COPY alembic.ini ./
 RUN uv sync --frozen --no-dev
 
 FROM python:3.12-slim
-RUN useradd --uid 10001 --no-create-home app
+# Base images lag OS security fixes; apply them (scanned by Trivy in CI).
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/* \
+    && useradd --uid 10001 --no-create-home app
 WORKDIR /app
 COPY --from=build /app /app
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1

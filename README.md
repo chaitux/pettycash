@@ -1,5 +1,7 @@
 # agent-orchestrator
 
+[![ci](https://github.com/chaitux/agent-orchestrator/actions/workflows/ci.yml/badge.svg)](https://github.com/chaitux/agent-orchestrator/actions/workflows/ci.yml)
+
 A multi-agent system (supervisor + workers, tools, memory, human approval) where every delegation
 hop can only **narrow** authority. Each worker gets a signed, attenuated
 [Biscuit](https://www.biscuitsec.org/) token bound to the task: only the invoices named in the

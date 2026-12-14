@@ -128,3 +128,20 @@ Found: minio/minio is no longer on Docker Hub (A34); collector 0.115.0 tag did n
 a compose `environment:` override replaces the shared block, fixed by setting values in the anchor.
 Open: Keycloak realm import (`infra/keycloak/`) still missing - Phase 8 or 9.
 Next: Phase 8 - CI/CD (GitHub Actions: lint, types, tests, scanners, SBOM, eval gate).
+
+## Phase 8 - CI/CD (2026-12-14)
+Done:
+- `.github/workflows/ci.yml` on push and PR: backend (ruff, format check, mypy strict, pytest
+  unit + integration on real Postgres, eval gate, coverage floor 80%), frontend (eslint, prettier,
+  tsc, build), security (Bandit, Semgrep CE rules, pip-audit, npm audit, Trivy fs for vulns,
+  secrets and misconfig), images (build, Trivy image scan, Syft SPDX SBOM artifacts).
+- `release.yml`: `v*` tags publish both images to ghcr.io with SBOM and provenance.
+- Dependabot: uv, npm, GitHub Actions, Docker. All actions pinned to commit SHAs; workflows
+  have read-only default permissions; actionlint clean.
+- Local scanner pass before the first CI run: Bandit 0, pip-audit 0, npm audit 0, Trivy fs 0
+  vulns and 0 secrets. Fixed: Semgrep flagged an f-string SQL statement (now parameterized
+  `set_config`); Trivy found 9 fixable HIGH/CRITICAL in the backend image and 78 in the frontend
+  image, from stale bases - now 0/0 after nginx 1.29-alpine and OS upgrades in the final stage;
+  explicit non-root USER in the frontend image.
+Not in CI: live-model evals and Playwright e2e (need Ollama and a 5 GB model); Kubernetes stretch.
+Next: Phase 9 - docs and portfolio.

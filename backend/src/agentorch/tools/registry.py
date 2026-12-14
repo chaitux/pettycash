@@ -124,7 +124,10 @@ def _call(
 ) -> ToolResult:
     name = spec.name
     with session.begin():
-        session.execute(text(f"SET LOCAL statement_timeout = {int(spec.timeout_s * 1000)}"))
+        session.execute(  # SET LOCAL equivalent, parameterized
+            text("SELECT set_config('statement_timeout', :ms, true)"),
+            {"ms": str(int(spec.timeout_s * 1000))},
+        )
         # Lock the run row first: serializes calls of one run, so the idempotency lookup and the
         # spend-cap check below cannot race with a concurrent call.
         run = session.get(Run, ctx.run_id, with_for_update=True)

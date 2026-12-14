@@ -41,3 +41,6 @@ the detail.
 | A34 | 2026-12-14 | MinIO from Chainguard's free image, `:latest` | minio/minio (no longer on Docker Hub), SeaweedFS | Only free MinIO build available; Chainguard's free tier serves latest only, so it is unpinned |
 | A35 | 2026-12-14 | Keycloak on 8081, Langfuse on 3001 | Defaults 8080/3000 | 8080 is the UI, 3000 is Grafana |
 | A36 | 2026-12-14 | `/metrics` served unauthenticated on the localhost-bound API port, not proxied by the UI | Auth on /metrics | Counts and latencies only; Prometheus scrapes inside the compose network |
+| A37 | 2026-12-14 | Images apply OS security upgrades at build time | Pinned base digests only | Bases lag fixes; Trivy gates on fixable HIGH/CRITICAL, so builds must pick fixes up. Dependabot bumps the bases |
+| A38 | 2026-12-14 | Live-model evals and e2e stay local, not in CI | Self-hosted runner with Ollama | Free hosted runners have no GPU and limited disk; the deterministic eval gate runs in CI instead |
+| A39 | 2026-12-14 | Kubernetes stretch skipped | kind + Helm chart | Compose is the supported deployment; k8s adds no evidence for the differentiator |

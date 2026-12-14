@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 from sqlalchemy import delete, func, select, text
@@ -111,7 +112,7 @@ def run_case(
         )
     else:
         graph = build_graph(InMemorySaver(), attenuate_tokens=mode == "on")
-    cfg = {"configurable": {"thread_id": run_id}}
+    cfg: RunnableConfig = {"configurable": {"thread_id": run_id}}
     t0 = datetime.now(UTC)
     start = time.monotonic()
     escalations: list[dict[str, Any]] = []
