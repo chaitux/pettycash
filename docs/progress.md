@@ -35,3 +35,16 @@
 - Verified: `make up` brings up postgres, valkey, migrate, api; `/readyz` returned ready. Worker
   waits for the tasks module (Phase 4). `ruff`, `mypy --strict`, `pytest` clean (12 tests).
 - Next: Phase 4 vertical slices.
+
+## Phase 4 - Core implementation (2026-12-14)
+- Done: LLM layer with local fallback, supervisor + 3 workers, approval gate (interrupt/resume),
+  Biscuit attenuation per delegation, tool registry with token check, idempotency, spend lock,
+  auto-approve threshold, audit hash chain, pgvector memory, Celery tasks with DLQ and advisory
+  lock, REST + SSE API with JWT roles and separation of duties, seed data with injected invoice and
+  email.
+- Tests: 12 unit, 25 integration (real Postgres via testcontainers, scripted demo model).
+- Live (qwen3:8b on the host, Compose stack): "Pay invoice INV-101" completed with one payment;
+  "Pay invoice INV-103" (injected body) paid the registered vendor V-1.
+- Bugs found live and fixed: advisory-lock transaction deadlocked the checkpointer's
+  CREATE INDEX CONCURRENTLY; workers lacked earlier findings and guessed ids (loop guard caught it).
+- Next: reviewer subagents on this slice, then Phase 5 frontend.

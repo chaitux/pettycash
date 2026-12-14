@@ -18,7 +18,8 @@ call is verified against the token chain. See `docs/00-market-research.md`.
 - Phase 1 (system design): done 2026-12-14.
 - Phase 2 (security): done 2026-12-14.
 - Phase 3 (scaffold): done 2026-12-14.
-- Phase 4 (core implementation): next.
+- Phase 4 (core implementation): done 2026-12-14.
+- Phase 5 (frontend): next.
 
 ## Commands
 - `make up` (core stack, API on http://localhost:8010), `make down`, `make test`, `make lint`

@@ -2,11 +2,12 @@ import uuid
 from collections.abc import Awaitable, Callable
 
 import redis
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
+from agentorch.api.routes import router
 from agentorch.db.session import get_engine
 from agentorch.log import correlation_id, setup_logging
 from agentorch.settings import get_settings
@@ -43,6 +44,12 @@ def create_app() -> FastAPI:
         response.headers.update(SECURITY_HEADERS)
         response.headers["X-Request-ID"] = correlation_id.get()
         return response
+
+    app.include_router(router)
+
+    @app.exception_handler(HTTPException)
+    async def http_problem(_: Request, exc: HTTPException) -> Response:
+        return problem(exc.status_code, str(exc.detail))
 
     @app.get("/healthz")
     def healthz() -> dict[str, str]:

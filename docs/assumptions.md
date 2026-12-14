@@ -22,3 +22,7 @@ the detail.
 | A15 | 2026-12-14 | API host port 8010 (8000 already in use on this machine) | Stop whatever holds 8000 | Never stop processes we did not start |
 | A16 | 2026-12-14 | Ollama runs on the host, not in Compose | Ollama container | Docker on macOS has no Metal GPU access; host Ollama is much faster |
 | A17 | 2026-12-14 | Dependencies use lower bounds in pyproject; exact pins live in uv.lock | Exact pins in pyproject | Lets uv resolve compatible sets; lockfile is the pin (`uv sync --frozen` in Docker/CI) |
+| A18 | 2026-12-14 | Escalate on every token denial (not only money tools) | Silently deny non-money calls | Every denial is a possible attack signal; approvers see it |
+| A19 | 2026-12-14 | SSE reads events from Postgres (0.5 s poll) instead of Valkey pub/sub | Pub/sub relay | Replay on reconnect for free, one fewer moving part; ceiling noted in code |
+| A20 | 2026-12-14 | Workers receive earlier worker reports as data | Only the supervisor sees reports | Live run showed the payments worker guessing ids without them |
+| A21 | 2026-12-14 | Attacker modeled as a registered vendor (V-9); no tool takes a raw bank account | Tool with free-form account field | Removes a whole attack class by design; payee swap is the realistic remaining attack |

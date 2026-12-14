@@ -51,11 +51,18 @@ target-version = "py312"
 select = ["E", "F", "I", "B", "UP", "S", "SIM", "RUF"]
 ignore = ["S101"]
 
+[tool.ruff.lint.per-file-ignores]
+"src/agentorch/agents/prompts.py" = ["E501"]
+
 [tool.mypy]
 python_version = "3.12"
 strict = true
 ignore_missing_imports = true
 plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = "agentorch.worker.tasks"
+disallow_untyped_decorators = false  # celery has no type hints
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
