@@ -13,6 +13,8 @@ down_revision = None
 
 def upgrade() -> None:
     op.execute("CREATE EXTENSION IF NOT EXISTS vector")
+    # Built from the live models: later migrations must therefore be idempotent (IF NOT EXISTS).
+    # Freeze this into explicit DDL before the first real deployment.
     Base.metadata.create_all(op.get_bind())
     # Audit rows can only be inserted. The trigger also stops the table owner.
     op.execute(

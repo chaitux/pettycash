@@ -1,3 +1,4 @@
+import time
 import uuid
 from collections.abc import Awaitable, Callable
 
@@ -37,8 +38,14 @@ def create_app() -> FastAPI:
     async def edge(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
-        if int(request.headers.get("content-length") or 0) > MAX_BODY:
-            return problem(413, "Request body too large")
+        if request.method in ("POST", "PUT", "PATCH"):
+            length = request.headers.get("content-length")
+            if length is None:  # chunked bodies could bypass the size check
+                return problem(411, "Content-Length required")
+            if int(length) > MAX_BODY:
+                return problem(413, "Request body too large")
+            if not limiter.allow(request.headers.get("authorization") or str(request.client)):
+                return problem(429, "Too many requests")
         correlation_id.set(request.headers.get("X-Request-ID") or uuid.uuid4().hex)
         response = await call_next(request)
         response.headers.update(SECURITY_HEADERS)
@@ -66,6 +73,29 @@ def create_app() -> FastAPI:
         return JSONResponse({"status": "ready"})
 
     return app
+
+
+class Limiter:
+    """Fixed one-minute window per caller, in process memory.
+
+    Per API process only; move to Valkey (INCR + EXPIRE) when running several API replicas.
+    """
+
+    def __init__(self, per_min: int) -> None:
+        self.per_min = per_min
+        self.hits: dict[str, tuple[int, int]] = {}
+
+    def allow(self, key: str) -> bool:
+        window = int(time.time() // 60)
+        start, count = self.hits.get(key, (window, 0))
+        count = count + 1 if start == window else 1
+        self.hits[key] = (window, count)
+        if len(self.hits) > 10_000:
+            self.hits = {k: v for k, v in self.hits.items() if v[0] == window}
+        return count <= self.per_min
+
+
+limiter = Limiter(get_settings().rate_limit_per_min)
 
 
 def problem(status: int, title: str, detail: str | None = None) -> JSONResponse:

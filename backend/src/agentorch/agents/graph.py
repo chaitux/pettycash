@@ -1,8 +1,8 @@
 """Supervisor + worker graph with an approval gate (LangGraph)."""
 
+import json
 import logging
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from typing import Annotated, Any, Literal, TypedDict
 
@@ -30,6 +30,7 @@ from agentorch.agents import llm, prompts
 from agentorch.agents.delegation import grant_for, scope_from_request
 from agentorch.db.models import RunEvent, TokenBlock
 from agentorch.db.session import get_engine
+from agentorch.log import redact
 from agentorch.memory.store import recall
 from agentorch.settings import get_settings
 from agentorch.tokens.service import (
@@ -81,8 +82,10 @@ def db() -> Session:
 
 
 def emit(run_id: str, type_: str, payload: dict[str, Any]) -> None:
+    """Persist a run event (streamed to the UI). Account numbers and emails are masked."""
+    clean = json.loads(redact(json.dumps(payload, default=str)))
     with db() as s, s.begin():
-        s.add(RunEvent(run_id=run_id, type=type_, payload=payload))
+        s.add(RunEvent(run_id=run_id, type=type_, payload=clean))
 
 
 def _tool_schemas(agent: str) -> list[dict[str, Any]]:
@@ -139,7 +142,13 @@ def build_graph(
         recent = [*state.get("recent", []), f"{route.next}|{route.instruction}"][-3:]
         if len(recent) == 3 and len(set(recent)) == 1:
             emit(run_id, "run.stopped", {"reason": "loop"})
-            return {"status": "failed", "result": "Stopped: loop detected.", "next": "finish"}
+            return {
+                "status": "failed",
+                "result": "Stopped: loop detected.",
+                "next": "finish",
+                "tokens_used": used,
+                "steps": steps,
+            }
 
         emit(run_id, "supervisor.route", route.model_dump())
         with db() as s, s.begin():
@@ -230,28 +239,37 @@ def build_graph(
 
         return worker
 
+    def worker_token(state: RunState, agent: str) -> Any:
+        """Root token plus this worker's delegation block, derived from trusted data only."""
+        root = decode(state["root_token"], keypair().public_key)
+        with db() as s:
+            return attenuate(root, grant_for(s, agent, scope_from_request(s, state["request"])))
+
     def approval_gate(state: RunState) -> RunState:
         pending = state["pending"]
-        assert pending is not None
+        if pending is None:
+            raise RuntimeError("approval gate reached without a pending action")
         decision: dict[str, Any] = interrupt(pending)  # resumes with the approver's decision
         run_id = state["run_id"]
-        if decision.get("action") == "reject":
+        # Approvers can lift the human-review threshold only. A token denial (payee, amount,
+        # invoice, tool, ...) is never executable, whatever the approver clicks.
+        approvable = pending["reason"] == "auto_approve"
+        if decision.get("action") != "approve" or not approvable:
             return {
                 "status": "rejected",
                 "pending": None,
                 "next": "finish",
-                "result": f"Rejected by approver: {decision.get('note', '')}",
-                "messages": [HumanMessage("Approver rejected the blocked action.")],
+                "result": f"Rejected: {decision.get('note', '')}",
+                "messages": [HumanMessage("The blocked action was rejected.")],
             }
 
         args = decision.get("edited_args") or pending["args"]
-        token = approver_token(run_id, decision["by"], pending["tool"], args)
         ctx = registry.CallContext(
             run_id=run_id,
             agent=pending["agent"],
-            token=token,
+            token=worker_token(state, pending["agent"]),  # same caveats as the original call
             dry_run=settings.dry_run,
-            approved=True,
+            approved_by=decision["by"],
         )
         with db() as s:
             res = registry.call(s, ctx, pending["tool"], args)
@@ -263,6 +281,7 @@ def build_graph(
                 "tool": pending["tool"],
                 "args": args,
                 "status": res.status,
+                "denied_by": res.denied_by,
                 "approved_by": decision["by"],
             },
         )
@@ -288,24 +307,6 @@ def build_graph(
     g.add_conditional_edges("supervisor", after_supervisor, [*WORKERS, END])
     g.add_conditional_edges("approval_gate", after_gate, ["supervisor", END])
     return g.compile(checkpointer=checkpointer)
-
-
-def approver_token(run_id: str, approver: str, tool: str, args: dict[str, Any]) -> Any:
-    """A separate single-action token signed on the approver's decision."""
-    amount = int(args.get("amount_cents", 0))
-    grant = Grant(
-        tools=frozenset({tool}),
-        max_amount_cents=amount,
-        payees=frozenset({str(args["vendor_id"])}) if "vendor_id" in args else None,
-        recipients=frozenset({str(args["to"]).lower()}) if "to" in args else None,
-        expires_at=datetime.now(UTC) + timedelta(minutes=10),
-        max_depth=0,
-    )
-    with db() as s, s.begin():
-        audit.append(
-            s, f"user:{approver}", "token.approver_grant", run_id, {"tool": tool, "args": args}
-        )
-    return mint_root(keypair(), approver, run_id, grant, ttl_s=600)
 
 
 def initial_state(run_id: str, request: str, user: str, root: Grant) -> RunState:

@@ -12,6 +12,7 @@ from agentorch.tokens.service import new_private_hex
 
 os.environ.setdefault("AO_TOKEN_PRIVATE_KEY", new_private_hex())
 os.environ.setdefault("AO_DEV_JWT_SECRET", "test-secret-" + "0" * 32)
+os.environ.setdefault("AO_DEV_LOGIN", "true")
 
 
 class DemoChat(BaseChatModel):

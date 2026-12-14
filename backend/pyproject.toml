@@ -53,6 +53,7 @@ ignore = ["S101"]
 
 [tool.ruff.lint.per-file-ignores]
 "src/agentorch/agents/prompts.py" = ["E501"]
+"migrations/versions/*.py" = ["S608"]  # DDL built from constants and validated values
 
 [tool.mypy]
 python_version = "3.12"

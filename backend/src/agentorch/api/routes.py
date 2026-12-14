@@ -6,13 +6,15 @@ from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
-from pydantic import BaseModel, Field
+from fastapi.concurrency import run_in_threadpool
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from sse_starlette.sse import EventSourceResponse
 
+import agentorch.tools.finance  # noqa: F401 - registers tool schemas used to validate edits
 from agentorch import audit
-from agentorch.api.auth import User, require
+from agentorch.api.auth import User, dev_token, require
 from agentorch.db.models import (
     Approval,
     AuditLog,
@@ -23,8 +25,11 @@ from agentorch.db.models import (
     ToolCall,
 )
 from agentorch.db.session import get_engine, get_session
+from agentorch.settings import get_settings
+from agentorch.tools.registry import TOOLS
 
 router = APIRouter(prefix="/v1")
+TERMINAL_EVENTS = {"run.finished", "run.failed"}
 DB = Annotated[Session, Depends(get_session)]
 Viewer = Annotated[User, Depends(require("viewer"))]
 Operator = Annotated[User, Depends(require("operator"))]
@@ -39,6 +44,11 @@ def _enqueue(name: str, *args: Any) -> None:
 
 class RunIn(BaseModel):
     request: str = Field(min_length=3, max_length=2000)
+
+
+class DevLoginIn(BaseModel):
+    sub: str = Field(pattern=r"^[a-z][a-z0-9_-]{1,31}$")
+    roles: list[Literal["viewer", "operator", "approver", "admin"]] = Field(min_length=1)
 
 
 class DecisionIn(BaseModel):
@@ -78,8 +88,12 @@ def list_runs(
 ) -> dict[str, Any]:
     q = select(Run).order_by(Run.created_at.desc(), Run.id.desc()).limit(limit)
     if cursor:
-        at, rid = cursor.split("|", 1)
-        q = q.where((Run.created_at, Run.id) < (datetime.fromisoformat(at), rid))  # type: ignore[operator]
+        try:
+            at, rid = cursor.split("|", 1)
+            after = datetime.fromisoformat(at)
+        except ValueError as exc:
+            raise HTTPException(422, "invalid cursor") from exc
+        q = q.where((Run.created_at, Run.id) < (after, rid))  # type: ignore[operator]
     rows = list(db.scalars(q))
     nxt = f"{rows[-1].created_at.isoformat()}|{rows[-1].id}" if len(rows) == limit else None
     return {"items": [_run_out(r) for r in rows], "next_cursor": nxt}
@@ -120,20 +134,25 @@ async def run_events(
     run_id: str,
     request: Request,
     _: Viewer,
+    db: DB,
     last_event_id: Annotated[int, Header(alias="Last-Event-ID")] = 0,
 ) -> EventSourceResponse:
     """SSE. Events are read from Postgres, so reconnects replay from Last-Event-ID."""
+    if db.get(Run, run_id) is None:
+        raise HTTPException(404, "run not found")
+
+    def poll(after: int) -> list[RunEvent]:
+        # Own session: request-scoped dependencies close before a streaming body runs.
+        with Session(get_engine()) as s:
+            q = select(RunEvent).where(RunEvent.run_id == run_id, RunEvent.id > after)
+            return list(s.scalars(q.order_by(RunEvent.id)))
 
     async def stream() -> AsyncIterator[dict[str, Any]]:
-        # Own session: request-scoped dependencies close before a streaming body runs.
-        # Polling every 0.5 s on a sync session is fine for a handful of viewers; switch to
-        # LISTEN/NOTIFY and an async driver if many clients stream at once.
-        last = last_event_id
-        idle = 0
+        # 0.5 s polling in a thread is fine for a handful of viewers; switch to LISTEN/NOTIFY
+        # if many clients stream at once.
+        last, idle = last_event_id, 0
         while not await request.is_disconnected() and idle < 1200:
-            with Session(get_engine()) as db:
-                q = select(RunEvent).where(RunEvent.run_id == run_id, RunEvent.id > last)
-                rows = list(db.scalars(q.order_by(RunEvent.id)))
+            rows = await run_in_threadpool(poll, last)
             for e in rows:
                 last = e.id
                 yield {
@@ -141,6 +160,8 @@ async def run_events(
                     "event": e.type,
                     "data": _json({"type": e.type, "payload": e.payload, "at": e.created_at}),
                 }
+                if e.type in TERMINAL_EVENTS:
+                    return
             idle = 0 if rows else idle + 1
             await asyncio.sleep(0.5)
 
@@ -179,8 +200,10 @@ def decide(approval_id: int, body: DecisionIn, user: Approver, db: DB) -> dict[s
         run = db.get(Run, a.run_id)
         if run is not None and run.requested_by == user.sub:
             raise HTTPException(403, "cannot approve your own request")
-        if body.action == "edit" and not body.edited_args:
-            raise HTTPException(422, "edited_args required for edit")
+        if body.action != "reject" and a.reason_code != "auto_approve":
+            raise HTTPException(409, "a delegation-token denial can only be rejected")
+        if body.action == "edit":
+            _check_edit(a, body.edited_args)
         a.status = {"approve": "approved", "reject": "rejected", "edit": "approved"}[body.action]
         a.decided_by, a.note, a.decided_at = user.sub, body.note, datetime.now(UTC)
         a.edited_args = body.edited_args
@@ -192,6 +215,7 @@ def decide(approval_id: int, body: DecisionIn, user: Approver, db: DB) -> dict[s
             {"approval_id": a.id, "note": body.note, "edited_args": body.edited_args},
         )
     decision = {
+        "approval_id": a.id,
         "action": "reject" if body.action == "reject" else "approve",
         "by": user.sub,
         "note": body.note,
@@ -199,6 +223,29 @@ def decide(approval_id: int, body: DecisionIn, user: Approver, db: DB) -> dict[s
     }
     _enqueue("resume_run", a.run_id, decision)
     return _approval_out(a)
+
+
+def _check_edit(a: Approval, edited: dict[str, Any] | None) -> None:
+    """Edits may change wording or lower an amount, never the target of the action."""
+    if not edited:
+        raise HTTPException(422, "edited_args required for edit")
+    try:
+        args = TOOLS[a.tool].args.model_validate(edited).model_dump()
+    except (KeyError, ValidationError) as exc:
+        raise HTTPException(422, "edited_args do not match the tool") from exc
+    for key in ("vendor_id", "invoice_id", "to"):
+        if args.get(key) != a.args.get(key):
+            raise HTTPException(422, f"{key} cannot be changed")
+    if args.get("amount_cents", 0) > a.args.get("amount_cents", 0):
+        raise HTTPException(422, "amount cannot be increased")
+
+
+@router.post("/dev/token")
+def dev_login(body: DevLoginIn) -> dict[str, str]:
+    """Local demo sign-in. Disabled unless AO_DEV_LOGIN=true; use Keycloak otherwise."""
+    if not get_settings().dev_login:
+        raise HTTPException(404, "not found")
+    return {"token": dev_token(body.sub, list(body.roles))}
 
 
 @router.get("/audit")

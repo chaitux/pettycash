@@ -24,6 +24,10 @@ AGENT_TOOLS: dict[str, frozenset[str]] = {
 }
 
 
+class ToolError(Exception):
+    """A tool refused the call (business rule). Nothing it did is kept; no spend is counted."""
+
+
 @dataclass(frozen=True)
 class ToolSpec:
     name: str
@@ -42,7 +46,7 @@ class CallContext:
     agent: str
     token: Biscuit
     dry_run: bool = False
-    approved: bool = False  # set when an approver already allowed this exact action
+    approved_by: str | None = None  # set when an approver allowed this exact action
 
 
 @dataclass(frozen=True)
@@ -72,8 +76,7 @@ def idem_key(run_id: str, tool: str, args: dict[str, Any]) -> str:
 def call(session: Session, ctx: CallContext, name: str, raw_args: dict[str, Any]) -> ToolResult:
     """Run one tool call in its own transaction. Never raises for expected failures."""
     spec = TOOLS.get(name)
-    allowed_here = ctx.approved or name in AGENT_TOOLS.get(ctx.agent, frozenset())
-    if spec is None or not allowed_here:
+    if spec is None or name not in AGENT_TOOLS.get(ctx.agent, frozenset()):
         return ToolResult("denied", {"error": f"tool {name} not available"}, ["tool"])
     try:
         args = spec.args.model_validate(raw_args)
@@ -81,9 +84,11 @@ def call(session: Session, ctx: CallContext, name: str, raw_args: dict[str, Any]
         return ToolResult("invalid", {"error": exc.errors(include_url=False)[0]["msg"]})
 
     key = idem_key(ctx.run_id, name, args.model_dump())
+    if ctx.approved_by:  # keep the original denial row; the approved call is a new record
+        key += ":approved"
     try:
         return _call(session, ctx, spec, args, key)
-    except Exception as exc:  # DB timeout or tool bug: the transaction rolled back, nothing ran
+    except Exception as exc:  # DB timeout or bug: the transaction rolled back, nothing ran
         session.rollback()
         with session.begin():
             audit.append(
@@ -102,13 +107,15 @@ def _call(
     name = spec.name
     with session.begin():
         session.execute(text(f"SET LOCAL statement_timeout = {int(spec.timeout_s * 1000)}"))
+        # Lock the run row first: serializes calls of one run, so the idempotency lookup and the
+        # spend-cap check below cannot race with a concurrent call.
+        run = session.get(Run, ctx.run_id, with_for_update=True)
+        if run is None:
+            raise LookupError(f"run {ctx.run_id} not found")
         previous = session.scalar(select(ToolCall).where(ToolCall.idem_key == key))
         if previous is not None and previous.status in ("ok", "dry_run"):
             return ToolResult(previous.status, previous.result or {})
 
-        # Lock the run row so concurrent money calls cannot both pass the spend cap.
-        run = session.get(Run, ctx.run_id, with_for_update=True)
-        assert run is not None
         facts = spec.facts(session, args)
         amount = int(facts.get("amount_cents", 0))
         decision = authorize(
@@ -119,26 +126,30 @@ def _call(
                 amount_cents=amount,
                 spent_after_cents=run.spent_cents + amount,
                 payee=str(facts.get("payee", "")),
+                invoice=str(facts.get("invoice", "")),
                 recipient=str(facts.get("recipient", "")),
             ),
         )
-        status: str = "ok"
+        status = "ok"
         data: dict[str, Any] = {}
         denied_by: list[str] | None = None
         if not decision.allowed:
             status, denied_by = "denied", decision.failed
             data = {"error": "not authorized by delegation token"}
-        elif spec.money and not ctx.approved:
+        elif spec.money and not ctx.approved_by:
             policy = session.get(Policy, run.role)
             if policy is not None and amount > policy.auto_approve_cents:
                 status, denied_by = "needs_approval", ["auto_approve"]
                 data = {"error": "amount needs human approval"}
-        if status == "ok":
-            if ctx.dry_run and spec.money:
-                status, data = "dry_run", {"would": args.model_dump()}
-            else:
-                data = spec.fn(session, ctx, args)
+        if status == "ok" and ctx.dry_run and spec.money:
+            status, data = "dry_run", {"would": args.model_dump()}
+        elif status == "ok":
+            try:
+                with session.begin_nested():  # a refusing tool leaves no partial writes
+                    data = spec.fn(session, ctx, args)
                 run.spent_cents += amount if spec.money else 0
+            except ToolError as exc:
+                status, data = "error", {"error": str(exc)}
 
         session.merge(
             ToolCall(
@@ -155,9 +166,14 @@ def _call(
         )
         audit.append(
             session,
-            actor=f"agent:{ctx.agent}",
+            actor=f"user:{ctx.approved_by}" if ctx.approved_by else f"agent:{ctx.agent}",
             action=f"tool.{status}",
             run_id=ctx.run_id,
-            detail={"tool": name, "args": args.model_dump(), "denied_by": denied_by},
+            detail={
+                "tool": name,
+                "agent": ctx.agent,
+                "args": args.model_dump(),
+                "denied_by": denied_by,
+            },
         )
     return ToolResult(status, data, denied_by)

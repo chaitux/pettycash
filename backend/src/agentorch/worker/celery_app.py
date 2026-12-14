@@ -12,9 +12,9 @@ celery.conf.update(
     task_routes={
         "agentorch.worker.tasks.start_run": {"queue": "runs"},
         "agentorch.worker.tasks.resume_run": {"queue": "resume"},
-        "agentorch.worker.tasks.expire_approvals": {"queue": "maintenance"},
+        "agentorch.worker.tasks.maintenance": {"queue": "maintenance"},
     },
     beat_schedule={
-        "expire-approvals": {"task": "agentorch.worker.tasks.expire_approvals", "schedule": 300.0},
+        "maintenance": {"task": "agentorch.worker.tasks.maintenance", "schedule": 60.0},
     },
 )

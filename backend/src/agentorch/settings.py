@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     oidc_issuer: str = "agentorch-dev"
     oidc_audience: str = "agentorch"
     dev_jwt_secret: str = ""
+    dev_login: bool = False  # demo sign-in endpoint; never enable outside local dev
+    rate_limit_per_min: int = 60
 
     cors_origins: list[str] = ["http://localhost:5173"]
     approval_sla_s: int = 24 * 3600

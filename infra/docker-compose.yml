@@ -4,8 +4,10 @@ x-backend: &backend
   build: ../backend
   env_file: ../.env
   environment:
-    AO_DATABASE_URL: postgresql+psycopg://agentorch:agentorch@postgres:5432/agentorch
+    # Least-privilege role (no UPDATE/DELETE on audit_log, no DDL). Created by migration 0002.
+    AO_DATABASE_URL: postgresql+psycopg://agentorch_app:agentorch_app@postgres:5432/agentorch
     AO_BROKER_URL: redis://valkey:6379/0
+    AO_DEV_LOGIN: "true"  # local demo sign-in; disable when Keycloak is used
     AO_OLLAMA_URL: http://host.docker.internal:11434
   extra_hosts: ["host.docker.internal:host-gateway"]
   depends_on:
@@ -39,6 +41,8 @@ services:
     <<: *backend
     command: ["alembic", "upgrade", "head"]
     restart: "no"
+    environment:
+      AO_DATABASE_URL: postgresql+psycopg://agentorch:agentorch@postgres:5432/agentorch  # owner
 
   api:
     <<: *backend
@@ -58,13 +62,13 @@ services:
 
   beat:
     <<: *backend
-    command: ["celery", "-A", "agentorch.worker.celery_app", "beat", "--loglevel", "INFO"]
+    command: ["celery", "-A", "agentorch.worker.celery_app", "beat", "--schedule", "/tmp/celerybeat-schedule", "--loglevel", "INFO"]
     depends_on:
       migrate: {condition: service_completed_successfully}
 
   maintenance:
     <<: *backend
-    command: ["celery", "-A", "agentorch.worker.celery_app", "worker", "-Q", "maintenance", "-c", "1"]
+    command: ["celery", "-A", "agentorch.worker.celery_app", "worker", "-Q", "maintenance", "-c", "1", "--loglevel", "INFO"]
     depends_on:
       migrate: {condition: service_completed_successfully}
 

@@ -40,5 +40,7 @@ def recall(session: Session, query: str, k: int = 3) -> list[str]:
     vec = _embed(query)
     if vec is None:
         return []
-    rows = session.scalars(select(Memory).order_by(Memory.embedding.cosine_distance(vec)).limit(k))
+    # Only trusted memory (built from executed tool calls) reaches prompts; filtered before ranking.
+    q = select(Memory).where(Memory.trust == "trusted")
+    rows = session.scalars(q.order_by(Memory.embedding.cosine_distance(vec)).limit(k))
     return [f"[{m.trust}:{m.source}] {m.content}" for m in rows]

@@ -89,6 +89,7 @@ class Approval(Base):
     edited_args: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resumed: Mapped[bool] = mapped_column(default=False)  # decision delivered to the run
 
 
 class AuditLog(Base):

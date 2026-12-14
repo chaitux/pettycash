@@ -26,3 +26,5 @@ the detail.
 | A19 | 2026-12-14 | SSE reads events from Postgres (0.5 s poll) instead of Valkey pub/sub | Pub/sub relay | Replay on reconnect for free, one fewer moving part; ceiling noted in code |
 | A20 | 2026-12-14 | Workers receive earlier worker reports as data | Only the supervisor sees reports | Live run showed the payments worker guessing ids without them |
 | A21 | 2026-12-14 | Attacker modeled as a registered vendor (V-9); no tool takes a raw bank account | Tool with free-form account field | Removes a whole attack class by design; payee swap is the realistic remaining attack |
+| A22 | 2026-12-14 | Approvers cannot override token denials, only the auto-approve threshold | Approver-signed override token (original design) | Security review showed an override defeats the token; a human cannot be the weak link for payee swaps |
+| A23 | 2026-12-14 | Payment must equal the invoice amount exactly; partial payments unsupported | Partial payments | Removes the repeat-partial-payment drain path; partials can be added with a remaining-balance check |

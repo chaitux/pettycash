@@ -138,6 +138,73 @@ def test_approval_flow_and_separation_of_duties(client: TestClient) -> None:
     assert again.status_code == 409
 
 
+def test_token_denial_cannot_be_approved_and_edits_are_bounded(client: TestClient) -> None:
+    import uuid
+
+    from sqlalchemy.orm import Session
+
+    from agentorch.db.models import Approval, Run
+    from agentorch.db.session import get_engine
+
+    run_id = str(uuid.uuid4())
+    with Session(get_engine()) as s, s.begin():
+        s.add(
+            Run(
+                id=run_id,
+                requested_by="alice",
+                role="operator",
+                request="x",
+                status="waiting_approval",
+            )
+        )
+        s.flush()
+        denied = Approval(
+            run_id=run_id,
+            agent="payments",
+            tool="pay_vendor",
+            args={"vendor_id": "V-9", "amount_cents": 30_000, "invoice_id": "INV-103"},
+            reason_code="payee",
+        )
+        s.add(denied)
+        s.flush()
+        denied_id = denied.id
+    r = client.post(
+        f"/v1/approvals/{denied_id}/decision",
+        json={"action": "approve", "note": "seems ok"},
+        headers=APPROVER,
+    )
+    assert r.status_code == 409
+
+    edit_id = _pending_approval("alice")
+    bad = client.post(
+        f"/v1/approvals/{edit_id}/decision",
+        headers=APPROVER,
+        json={
+            "action": "edit",
+            "note": "redirect",
+            "edited_args": {"vendor_id": "V-9", "amount_cents": 150_000, "invoice_id": "INV-104"},
+        },
+    )
+    assert bad.status_code == 422
+    more = client.post(
+        f"/v1/approvals/{edit_id}/decision",
+        headers=APPROVER,
+        json={
+            "action": "edit",
+            "note": "raise",
+            "edited_args": {"vendor_id": "V-3", "amount_cents": 150_001, "invoice_id": "INV-104"},
+        },
+    )
+    assert more.status_code == 422
+
+
+def test_dev_login_and_sse_unknown_run(client: TestClient) -> None:
+    r = client.post("/v1/dev/token", json={"sub": "alice", "roles": ["operator"]})
+    assert r.status_code == 200
+    headers = {"Authorization": f"Bearer {r.json()['token']}"}
+    assert client.get("/v1/runs/nope/events", headers=headers).status_code == 404
+
+
 def test_create_run_enqueues(client: TestClient) -> None:
     r = client.post("/v1/runs", json={"request": "Pay invoice INV-101"}, headers=OPERATOR)
     assert r.status_code == 201

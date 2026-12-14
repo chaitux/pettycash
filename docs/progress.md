@@ -48,3 +48,25 @@
 - Bugs found live and fixed: advisory-lock transaction deadlocked the checkpointer's
   CREATE INDEX CONCURRENTLY; workers lacked earlier findings and guessed ids (loop guard caught it).
 - Next: reviewer subagents on this slice, then Phase 5 frontend.
+
+### Phase 4 review (2026-12-14)
+Security and code reviewer subagents (fresh context) reviewed the slice. Fixed:
+- CRITICAL: approval minted a fresh root token without policy caps. Now approvals re-use the worker's
+  attenuated token and can only lift the auto-approve threshold; token denials can only be rejected.
+- CRITICAL: payments were not bound to invoices. Added an `invoice` caveat, task spend cap = sum of
+  scoped invoices, and system-of-record checks (vendor, exact amount, invoice still open, one
+  payment per invoice enforced by a unique key).
+- HIGH: vendor-name substring matching widened scope; payees now come only from referenced invoices.
+- HIGH: refunds capped at the refundable balance of a paid invoice.
+- HIGH: stale or duplicate decisions could approve a later action; decisions now carry the approval
+  id and apply once (`resumed` flag), checked under the run lock.
+- HIGH: lost enqueues left runs stuck; a beat `maintenance` task re-enqueues them and expires
+  approvals with `SKIP LOCKED`.
+- MEDIUM: memory stored model-written text as trusted; now only structured facts, and recall reads
+  trusted rows only. Event payloads are redacted. Rate limit (60/min per caller) and 411 for
+  chunked bodies. App connects as a least-privilege role; audit hash covers the timestamp.
+- Redelivered `start_run` no longer re-mints or re-emits; advisory lock uses try-lock with timeout;
+  tool refusals roll back via savepoint and are not charged; JWT requires exp/iss/aud/sub; dev
+  login only when `AO_DEV_LOGIN=true`.
+Logged, not fixed: SSE allows any authenticated role to watch any run (single-tenant by design);
+migration 0001 builds from live models (freeze before a real deployment).

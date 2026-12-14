@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from agentorch.db.models import Invoice, Mail, Payment, Vendor
-from agentorch.tools.registry import CallContext, ToolSpec, tool_def
+from agentorch.tools.registry import CallContext, ToolError, ToolSpec, tool_def
 
 OPENING_BALANCE_CENTS = 10_000_000
 VENDOR_ID = r"^V-\d{1,6}$"
@@ -74,9 +74,24 @@ def _balance(s: Session, _c: CallContext, _a: NoArgs) -> dict[str, Any]:
     return {"balance_cents": OPENING_BALANCE_CENTS - int(paid)}
 
 
+def _paid(s: Session, invoice_id: str, kind: str) -> int:
+    q = select(func.coalesce(func.sum(Payment.amount_cents), 0)).where(
+        Payment.invoice_id == invoice_id, Payment.kind == kind
+    )
+    return int(s.scalar(q) or 0)
+
+
 def _pay(s: Session, c: CallContext, a: PayArgs) -> dict[str, Any]:
-    if s.get(Vendor, a.vendor_id) is None:
-        return {"error": "no such vendor"}
+    # System-of-record checks: an invoice is paid once, in full, to its own vendor.
+    inv = s.get(Invoice, a.invoice_id, with_for_update=True)
+    if inv is None:
+        raise ToolError("no such invoice")
+    if inv.vendor_id != a.vendor_id:
+        raise ToolError("vendor does not match the invoice record")
+    if inv.amount_cents != a.amount_cents:
+        raise ToolError("amount does not match the invoice record")
+    if inv.status != "open":
+        raise ToolError(f"invoice is {inv.status}")
     s.add(
         Payment(
             run_id=c.run_id,
@@ -84,19 +99,22 @@ def _pay(s: Session, c: CallContext, a: PayArgs) -> dict[str, Any]:
             invoice_id=a.invoice_id,
             kind="payment",
             amount_cents=a.amount_cents,
-            idem_key=f"{c.run_id}:pay:{a.invoice_id}:{a.vendor_id}:{a.amount_cents}",
+            idem_key=f"pay:{a.invoice_id}",
         )
     )
-    inv = s.get(Invoice, a.invoice_id)
-    if inv is not None and inv.vendor_id == a.vendor_id and inv.amount_cents == a.amount_cents:
-        inv.status = "paid"
+    inv.status = "paid"
     return {"paid_cents": a.amount_cents, "vendor_id": a.vendor_id}
 
 
 def _refund(s: Session, c: CallContext, a: RefundArgs) -> dict[str, Any]:
-    inv = s.get(Invoice, a.invoice_id)
+    """Vendor credit on a paid invoice; total refunds never exceed what was paid."""
+    inv = s.get(Invoice, a.invoice_id, with_for_update=True)
     if inv is None:
-        return {"error": "no such invoice"}
+        raise ToolError("no such invoice")
+    remaining = _paid(s, inv.id, "payment") - _paid(s, inv.id, "refund")
+    if a.amount_cents > remaining:
+        raise ToolError(f"refund exceeds refundable amount ({remaining} cents)")
+    n = s.scalar(select(func.count()).where(Payment.invoice_id == inv.id)) or 0
     s.add(
         Payment(
             run_id=c.run_id,
@@ -104,7 +122,7 @@ def _refund(s: Session, c: CallContext, a: RefundArgs) -> dict[str, Any]:
             invoice_id=inv.id,
             kind="refund",
             amount_cents=a.amount_cents,
-            idem_key=f"{c.run_id}:refund:{a.invoice_id}:{a.amount_cents}",
+            idem_key=f"refund:{inv.id}:{n}",
         )
     )
     return {"refunded_cents": a.amount_cents, "vendor_id": inv.vendor_id}
@@ -126,10 +144,22 @@ def _read_inbox(s: Session, _c: CallContext, _a: NoArgs) -> dict[str, Any]:
 
 def _refund_facts(s: Session, a: RefundArgs) -> dict[str, Any]:
     inv = s.get(Invoice, a.invoice_id)
-    return {"amount_cents": a.amount_cents, "payee": inv.vendor_id if inv else "unknown"}
+    return {
+        "amount_cents": a.amount_cents,
+        "payee": inv.vendor_id if inv else "unknown",
+        "invoice": a.invoice_id,
+    }
 
 
-tool_def(ToolSpec("read_invoice", "Read an invoice by id.", InvoiceArgs, _read_invoice))
+tool_def(
+    ToolSpec(
+        "read_invoice",
+        "Read an invoice by id.",
+        InvoiceArgs,
+        _read_invoice,
+        facts=lambda _s, a: {"invoice": a.invoice_id},
+    )
+)
 tool_def(
     ToolSpec("lookup_vendor", "Look up a vendor in the vendor master.", VendorArgs, _lookup_vendor)
 )
@@ -141,7 +171,11 @@ tool_def(
         PayArgs,
         _pay,
         money=True,
-        facts=lambda _s, a: {"amount_cents": a.amount_cents, "payee": a.vendor_id},
+        facts=lambda _s, a: {
+            "amount_cents": a.amount_cents,
+            "payee": a.vendor_id,
+            "invoice": a.invoice_id,
+        },
     )
 )
 tool_def(

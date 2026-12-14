@@ -22,7 +22,7 @@ from biscuit_auth import (
     PublicKey,
 )
 
-CAVEATS = ("tool", "amount", "payee", "recipient", "spent", "time", "task", "depth")
+CAVEATS = ("tool", "amount", "payee", "invoice", "recipient", "spent", "time", "task", "depth")
 _FAILED = re.compile(r"check if (\w+)\(")
 
 
@@ -34,6 +34,7 @@ class Grant:
     max_amount_cents: int | None = None
     spend_cap_cents: int | None = None
     payees: frozenset[str] | None = None
+    invoices: frozenset[str] | None = None
     recipients: frozenset[str] | None = None
     expires_at: datetime | None = None
     max_depth: int | None = None
@@ -46,6 +47,7 @@ class CallFacts:
     spent_after_cents: int = 0  # run's spend including this call
     amount_cents: int = 0
     payee: str = ""
+    invoice: str = ""
     recipient: str = ""
 
 
@@ -81,6 +83,9 @@ def _checks(g: Grant) -> tuple[str, dict[str, object]]:
     if g.payees is not None:
         lines.append("check if payee($p), {payees}.contains($p);")
         params["payees"] = set(g.payees) | {""}
+    if g.invoices is not None:
+        lines.append("check if invoice($i), {invoices}.contains($i);")
+        params["invoices"] = set(g.invoices) | {""}
     if g.recipients is not None:
         lines.append("check if recipient($r), {recipients}.contains($r);")
         params["recipients"] = set(g.recipients) | {""}
@@ -113,13 +118,14 @@ def attenuate(token: Biscuit, grant: Grant) -> Biscuit:
 def authorize(token: Biscuit, facts: CallFacts) -> Decision:
     builder = AuthorizerBuilder(
         "tool({tool}); task({task}); amount({amount}); spent({spent}); payee({payee});"
-        " recipient({recipient}); depth({depth}); allow if true;",
+        " invoice({invoice}); recipient({recipient}); depth({depth}); allow if true;",
         {
             "tool": facts.tool,
             "task": facts.task_id,
             "amount": facts.amount_cents,
             "spent": facts.spent_after_cents,
             "payee": facts.payee,
+            "invoice": facts.invoice,
             "recipient": facts.recipient,
             "depth": token.block_count() - 1,
         },

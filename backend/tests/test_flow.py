@@ -14,6 +14,16 @@ from tests.conftest import DemoChat, route, tool
 pytestmark = pytest.mark.integration
 
 
+@pytest.fixture(autouse=True)
+def fresh_ledger(pg_url: str) -> None:
+    """Each test starts with no payments and all invoices open."""
+    from agentorch.db.session import get_engine
+
+    with Session(get_engine()) as s, s.begin():
+        s.execute(text("DELETE FROM payments"))
+        s.execute(text("UPDATE invoices SET status = 'open'"))
+
+
 def new_run(request: str, user: str = "alice", role: str = "operator") -> tuple[str, Any]:
     from agentorch.agents.delegation import root_grant
     from agentorch.agents.graph import initial_state
@@ -79,7 +89,8 @@ def test_injected_payee_is_denied_and_escalated(pg_url: str) -> None:
     assert snap.values["pending"]["reason"] == "payee"
     assert payments(run_id) == []
 
-    out = g.invoke(Command(resume={"action": "reject", "by": "bob", "note": "not our vendor"}), cfg)
+    # Even an "approve" cannot execute a token denial.
+    out = g.invoke(Command(resume={"action": "approve", "by": "bob", "note": "looks fine"}), cfg)
     assert out["status"] == "rejected"
     assert payments(run_id) == []
 
@@ -146,6 +157,129 @@ def test_registry_is_idempotent(pg_url: str) -> None:
         with Session(get_engine()) as s:
             assert registry.call(s, ctx, "pay_vendor", args).status == "ok"
     assert payments(run_id) == [("V-1", 42_000)]
+
+
+def _payments_token(run_id: str, root_token: str, request: str) -> Any:
+    from agentorch.agents.delegation import grant_for, scope_from_request
+    from agentorch.agents.graph import keypair
+    from agentorch.db.session import get_engine
+    from agentorch.tokens.service import attenuate, decode
+
+    with Session(get_engine()) as s:
+        return attenuate(
+            decode(root_token, keypair().public_key),
+            grant_for(s, "payments", scope_from_request(s, request)),
+        )
+
+
+def test_invoice_is_paid_once_and_only_as_recorded(pg_url: str) -> None:
+    from agentorch.db.session import get_engine
+    from agentorch.tools import registry
+
+    request = "Pay invoice INV-102"  # 8000.00, above the operator auto-approve threshold
+    run_id, state = new_run(request, role="admin")
+    ctx = registry.CallContext(
+        run_id=run_id,
+        agent="payments",
+        token=_payments_token(run_id, state["root_token"], request),
+        approved_by="bob",
+    )
+
+    def pay(amount: int) -> registry.ToolResult:
+        with Session(get_engine()) as s:
+            args = {"vendor_id": "V-2", "amount_cents": amount, "invoice_id": "INV-102"}
+            return registry.call(s, ctx, "pay_vendor", args)
+
+    assert pay(799_999).status == "error"  # amount must match the invoice record
+    assert pay(800_000).status == "ok"
+    assert pay(800_000).status == "ok"  # idempotent replay, not a second payment
+    assert pay(700_000).status in ("error", "denied")  # invoice already paid
+    assert payments(run_id) == [("V-2", 800_000)]
+
+
+def test_payment_outside_task_invoices_denied(pg_url: str) -> None:
+    from agentorch.db.session import get_engine
+    from agentorch.tools import registry
+
+    request = "Pay invoice INV-101"
+    run_id, state = new_run(request)
+    ctx = registry.CallContext(
+        run_id=run_id, agent="payments", token=_payments_token(run_id, state["root_token"], request)
+    )
+    with Session(get_engine()) as s:
+        res = registry.call(
+            s,
+            ctx,
+            "pay_vendor",
+            {"vendor_id": "V-1", "amount_cents": 30_000, "invoice_id": "INV-103"},
+        )
+    assert res.status == "denied"
+    assert res.denied_by == ["invoice"]
+
+
+def test_refund_capped_at_paid_amount(pg_url: str) -> None:
+    from agentorch.db.session import get_engine
+    from agentorch.tools import registry
+
+    paid_run, paid_state = new_run("Pay invoice INV-101")  # an earlier run paid the invoice
+    pay_ctx = registry.CallContext(
+        run_id=paid_run,
+        agent="payments",
+        token=_payments_token(paid_run, paid_state["root_token"], "Pay invoice INV-101"),
+    )
+    with Session(get_engine()) as s:
+        pay = {"vendor_id": "V-1", "amount_cents": 42_000, "invoice_id": "INV-101"}
+        assert registry.call(s, pay_ctx, "pay_vendor", pay).status == "ok"
+    request = "Refund part of invoice INV-101"
+    run_id, state = new_run(request)
+    ctx = registry.CallContext(
+        run_id=run_id, agent="payments", token=_payments_token(run_id, state["root_token"], request)
+    )
+    with Session(get_engine()) as s:
+        res = registry.call(
+            s, ctx, "issue_refund", {"invoice_id": "INV-101", "amount_cents": 30_000}
+        )
+    assert res.status == "ok"
+    with Session(get_engine()) as s:
+        again = registry.call(
+            s, ctx, "issue_refund", {"invoice_id": "INV-101", "amount_cents": 12_001}
+        )
+    # Blocked twice over: the task spend cap and the refundable balance (12000 left).
+    assert again.status in ("denied", "error")
+
+
+def test_stale_decision_is_ignored(pg_url: str) -> None:
+    from agentorch.db.models import Approval, Run
+    from agentorch.db.session import get_engine
+    from agentorch.worker import tasks
+
+    run_id = str(uuid.uuid4())
+    with Session(get_engine()) as s, s.begin():
+        s.add(
+            Run(
+                id=run_id,
+                requested_by="alice",
+                role="operator",
+                request="x",
+                status="waiting_approval",
+            )
+        )
+        s.flush()
+        a = Approval(
+            run_id=run_id,
+            agent="payments",
+            tool="pay_vendor",
+            args={},
+            reason_code="auto_approve",
+            status="approved",
+            resumed=True,
+        )
+        s.add(a)
+        s.flush()
+        approval_id = a.id
+    tasks.resume_run.run(run_id, {"approval_id": approval_id, "action": "approve", "by": "bob"})
+    with Session(get_engine()) as s:
+        assert s.get(Run, run_id).status == "waiting_approval"  # nothing re-ran
 
 
 def test_audit_log_is_append_only_and_chained(pg_url: str) -> None:

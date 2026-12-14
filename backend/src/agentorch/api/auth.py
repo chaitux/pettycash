@@ -12,6 +12,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from agentorch.settings import get_settings
 
 ROLES = ("viewer", "operator", "approver", "admin")
+REQUIRED = ["exp", "iss", "aud", "sub"]
 _bearer = HTTPBearer(auto_error=False)
 
 
@@ -35,9 +36,14 @@ def _claims(token: str) -> dict[str, Any]:
     if s.oidc_jwks_url:
         key = _jwks().get_signing_key_from_jwt(token).key
         return jwt.decode(
-            token, key, algorithms=["RS256"], audience=s.oidc_audience, issuer=s.oidc_issuer
+            token,
+            key,
+            algorithms=["RS256"],
+            audience=s.oidc_audience,
+            issuer=s.oidc_issuer,
+            options={"require": REQUIRED},
         )
-    if not s.dev_jwt_secret:
+    if not (s.dev_login and s.dev_jwt_secret):
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "auth not configured")
     return jwt.decode(
         token,
@@ -45,6 +51,7 @@ def _claims(token: str) -> dict[str, Any]:
         algorithms=["HS256"],
         audience=s.oidc_audience,
         issuer=s.oidc_issuer,
+        options={"require": REQUIRED},
     )
 
 
