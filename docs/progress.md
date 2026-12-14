@@ -19,3 +19,9 @@
 - Decided: graph in Celery workers; Biscuit tokens (spike passed); pgvector; LangChain chat models with
   local fallback. Caveat values come only from trusted data.
 - Next: Phase 2 security design.
+
+## Phase 2 - Security (2026-12-14)
+- Done: `03-security.md` (DFD, STRIDE, OWASP LLM Top 10 2025 mapping, RBAC matrix, tool least
+  privilege, secrets and key rotation, redaction, audit hash chain, supply chain, data protection).
+- Decided: separation of duties on approvals; LLM output treated as untrusted input.
+- Next: Phase 3 scaffold.

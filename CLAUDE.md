@@ -16,4 +16,5 @@ call is verified against the token chain. See `docs/00-market-research.md`.
 - Phase R (research): done 2026-12-14. Chosen differentiator: attenuating delegation tokens.
 - Phase 0 (requirements): done 2026-12-14.
 - Phase 1 (system design): done 2026-12-14.
-- Phase 2 (security): next.
+- Phase 2 (security): done 2026-12-14.
+- Phase 3 (scaffold): next.

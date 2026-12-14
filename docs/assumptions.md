@@ -17,3 +17,5 @@ the detail.
 | A10 | 2026-12-14 | Phase 1 alternatives written directly in ADR 0003 rather than by a separate planning subagent | Planning subagent | Same output, fewer tokens; ADR records all three options |
 | A11 | 2026-12-14 | Tool calls run inside the worker's run task, not as separate Celery tasks | One Celery task per tool call | Run is already off the API path; per-tool tasks add a hop with no gain for sub-10 s mock tools |
 | A12 | 2026-12-14 | Biscuit tokens, pgvector, LangChain model classes (ADR 0004-0006) | See ADRs | See ADRs |
+| A13 | 2026-12-14 | Approver role does not imply operator; approvers cannot decide on their own runs | Strict role hierarchy | Separation of duties for payments |
+| A14 | 2026-12-14 | No code-executing tools, so no sandbox built | Add a sandboxed code tool | Not needed by the domain; avoids a large attack surface |
