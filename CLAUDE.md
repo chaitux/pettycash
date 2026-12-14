@@ -17,4 +17,16 @@ call is verified against the token chain. See `docs/00-market-research.md`.
 - Phase 0 (requirements): done 2026-12-14.
 - Phase 1 (system design): done 2026-12-14.
 - Phase 2 (security): done 2026-12-14.
-- Phase 3 (scaffold): next.
+- Phase 3 (scaffold): done 2026-12-14.
+- Phase 4 (core implementation): next.
+
+## Commands
+- `make up` (core stack, API on http://localhost:8010), `make down`, `make test`, `make lint`
+- `make models` pulls local models; Ollama must be running on the host (`ollama serve`)
+- Backend: `cd backend && uv run pytest -q` (unit), `-m integration` (Docker), `-m llm` (Ollama)
+
+## Layout
+- `backend/src/agentorch/`: `api` (FastAPI), `agents` (LangGraph), `tools` (registry + finance
+  tools), `tokens` (Biscuit mint/attenuate/authorize), `db` (models, session), `worker` (Celery),
+  `memory` (pgvector)
+- `infra/` Compose and configs; `evals/` eval harness; `docs/` design, ADRs, plans, progress

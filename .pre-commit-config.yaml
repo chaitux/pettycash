@@ -1,0 +1,26 @@
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.14.0
+    hooks:
+      - id: ruff
+        args: [--fix]
+        files: ^backend/
+      - id: ruff-format
+        files: ^backend/
+  - repo: local
+    hooks:
+      - id: mypy
+        name: mypy
+        entry: bash -c 'cd backend && uv run mypy src'
+        language: system
+        pass_filenames: false
+        files: ^backend/src/
+      - id: no-secrets
+        name: block secrets
+        entry: python3 -c "import re,sys;p=re.compile(r'(sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|AO_TOKEN_PRIVATE_KEY=[0-9a-f]{64})');bad=[f for f in sys.argv[1:] if p.search(open(f,errors='ignore').read())];print(*bad);sys.exit(bool(bad))"
+        language: system
+      - id: ascii-only
+        name: ascii only
+        entry: perl -CSD -ne 'if (/[^\x00-\x7F]/) { print "$ARGV:$.: $_"; $bad=1 } END { exit($bad ? 1 : 0) }'
+        language: system
+        types: [text]

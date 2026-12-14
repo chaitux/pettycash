@@ -1,0 +1,116 @@
+name: agentorch
+
+x-backend: &backend
+  build: ../backend
+  env_file: ../.env
+  environment:
+    AO_DATABASE_URL: postgresql+psycopg://agentorch:agentorch@postgres:5432/agentorch
+    AO_BROKER_URL: redis://valkey:6379/0
+    AO_OLLAMA_URL: http://host.docker.internal:11434
+  extra_hosts: ["host.docker.internal:host-gateway"]
+  depends_on:
+    postgres: {condition: service_healthy}
+    valkey: {condition: service_healthy}
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: agentorch
+      POSTGRES_PASSWORD: agentorch
+      POSTGRES_DB: agentorch
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agentorch"]
+      interval: 5s
+      retries: 20
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    ports: ["127.0.0.1:6379:6379"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      retries: 20
+
+  migrate:
+    <<: *backend
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+
+  api:
+    <<: *backend
+    ports: ["127.0.0.1:8010:8000"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/readyz')"]
+      interval: 10s
+      retries: 10
+
+  worker:
+    <<: *backend
+    command: ["celery", "-A", "agentorch.worker.celery_app", "worker", "-Q", "runs,resume", "-c", "1", "--loglevel", "INFO"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+  beat:
+    <<: *backend
+    command: ["celery", "-A", "agentorch.worker.celery_app", "beat", "--loglevel", "INFO"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+  maintenance:
+    <<: *backend
+    command: ["celery", "-A", "agentorch.worker.celery_app", "worker", "-Q", "maintenance", "-c", "1"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+  frontend:
+    build: ../frontend
+    ports: ["127.0.0.1:5173:8080"]
+    depends_on: [api]
+    profiles: [ui]
+
+  # --- optional: observability (make up-obs) ---
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.115.0
+    command: ["--config=/etc/otel.yaml"]
+    volumes: [./otel-collector.yaml:/etc/otel.yaml:ro]
+    ports: ["127.0.0.1:4317:4317", "127.0.0.1:4318:4318"]
+    profiles: [obs]
+
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./alerts.yml:/etc/prometheus/alerts.yml:ro
+    ports: ["127.0.0.1:9090:9090"]
+    profiles: [obs]
+
+  grafana:
+    image: grafana/grafana-oss:11.4.0
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["127.0.0.1:3000:3000"]
+    profiles: [obs]
+
+  # --- optional: OIDC (make up-auth) ---
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+    volumes: [./keycloak:/opt/keycloak/data/import:ro]
+    ports: ["127.0.0.1:8080:8080"]
+    profiles: [auth]
+
+volumes:
+  pgdata:

@@ -25,3 +25,13 @@
   privilege, secrets and key rotation, redaction, audit hash chain, supply chain, data protection).
 - Decided: separation of duties on approvals; LLM output treated as untrusted input.
 - Next: Phase 3 scaffold.
+
+## Phase 3 - Scaffold (2026-12-14)
+- Done: uv backend package (settings, JSON logging with redaction, FastAPI with health/readiness,
+  security headers, body limit, RFC 9457 errors), SQLAlchemy models + Alembic initial migration
+  (append-only audit trigger, seed policies), Celery app, Dockerfile (non-root, slim), Compose with
+  optional obs/auth/ui profiles, Makefile, pre-commit, `.claude/` (5 subagents, 4 skills, 4 commands,
+  3 hooks). Token service written early (Biscuit) with 10 unit tests.
+- Verified: `make up` brings up postgres, valkey, migrate, api; `/readyz` returned ready. Worker
+  waits for the tasks module (Phase 4). `ruff`, `mypy --strict`, `pytest` clean (12 tests).
+- Next: Phase 4 vertical slices.
