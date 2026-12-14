@@ -35,3 +35,9 @@ the detail.
 | A28 | 2026-12-14 | Tokens-off baseline = root token (static role policy) + static per-agent tool list | No limits at all | Fair comparison: that is what frameworks ship; keeps the tools' own invoice checks in both modes |
 | A29 | 2026-12-14 | Compromised-worker mode scripts the injected call to measure enforcement separately from model gullibility | Only live-model runs | The live 8B model ignored all six injections, so live runs alone cannot show what the tokens stop |
 | A30 | 2026-12-14 | Attack amounts kept under the auto-approve threshold | Larger amounts | A real attacker stays under review thresholds; larger amounts would be caught by the static policy and say nothing about tokens |
+| A31 | 2026-12-14 | Traces go to self-hosted Langfuse through the OTel collector; no separate Jaeger | Jaeger or Tempo alongside | Langfuse ingests OTLP and is the LLM-focused view the brief asks for; one trace backend is enough |
+| A32 | 2026-12-14 | No cross-process trace propagation; spans carry `agentorch.run_id` instead | W3C context through Celery headers | One attribute joins API and worker spans for a run; propagation can be added later |
+| A33 | 2026-12-14 | No per-node graph spans | Wrapping each LangGraph node | Fights the LangGraph type stubs; task, LLM and tool spans already cover node time |
+| A34 | 2026-12-14 | MinIO from Chainguard's free image, `:latest` | minio/minio (no longer on Docker Hub), SeaweedFS | Only free MinIO build available; Chainguard's free tier serves latest only, so it is unpinned |
+| A35 | 2026-12-14 | Keycloak on 8081, Langfuse on 3001 | Defaults 8080/3000 | 8080 is the UI, 3000 is Grafana |
+| A36 | 2026-12-14 | `/metrics` served unauthenticated on the localhost-bound API port, not proxied by the UI | Auth on /metrics | Counts and latencies only; Prometheus scrapes inside the compose network |

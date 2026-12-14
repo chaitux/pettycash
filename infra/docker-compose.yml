@@ -11,6 +11,8 @@ x-backend: &backend
     # uvicorn trusts X-Forwarded-For from the UI proxy, so rate limits see real clients. Safe only
     # while the API port is bound to localhost; set the proxy's address instead if exposed.
     FORWARDED_ALLOW_IPS: "*"
+    # Set by `make up-obs`; empty means tracing off.
+    AO_OTEL_ENDPOINT: ${AO_OTEL_ENDPOINT:-}
     AO_OLLAMA_URL: http://host.docker.internal:11434
   extra_hosts: ["host.docker.internal:host-gateway"]
   depends_on:
@@ -84,10 +86,12 @@ services:
 
   # --- optional: observability (make up-obs) ---
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.115.0
+    image: otel/opentelemetry-collector-contrib:0.140.0
     command: ["--config=/etc/otel.yaml"]
+    environment:
+      LANGFUSE_OTLP_AUTH: ${LANGFUSE_OTLP_AUTH:-}
     volumes: [./otel-collector.yaml:/etc/otel.yaml:ro]
-    ports: ["127.0.0.1:4317:4317", "127.0.0.1:4318:4318"]
+    depends_on: [langfuse-web]
     profiles: [obs]
 
   prometheus:
@@ -101,13 +105,110 @@ services:
   grafana:
     image: grafana/grafana-oss:11.4.0
     environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/agentorch.json
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
     ports: ["127.0.0.1:3000:3000"]
     profiles: [obs]
+
+  # Langfuse v3 (self-hosted, MIT core): web + worker, ClickHouse for traces, MinIO for event
+  # blobs, its own Postgres. Queue on Valkey db 1. Keys come from .env (make keys).
+  langfuse-db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: langfuse
+      POSTGRES_PASSWORD: ${LANGFUSE_DB_PASSWORD:-}
+      POSTGRES_DB: langfuse
+    volumes: [langfuse-db:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U langfuse"]
+      interval: 5s
+      retries: 10
+    profiles: [obs]
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.12
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-}
+    volumes: [clickhouse:/var/lib/clickhouse]
+    ulimits: {nofile: {soft: 262144, hard: 262144}}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8123/ping"]
+      interval: 5s
+      retries: 20
+    profiles: [obs]
+
+  # minio/minio images are no longer published on Docker Hub; Chainguard's free build is used
+  # (free tier serves :latest only). The image has no shell, so a one-shot init makes the bucket.
+  minio-init:
+    image: busybox:1.37
+    command: ["sh", "-c", "mkdir -p /data/langfuse && chown -R 65532:65532 /data"]
+    volumes: [minio:/data]
+    restart: "no"
+    profiles: [obs]
+
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    command: ["server", "--address", ":9000", "/data"]
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: ${MINIO_PASSWORD:-}
+    volumes: [minio:/data]
+    depends_on:
+      minio-init: {condition: service_completed_successfully}
+    profiles: [obs]
+
+  langfuse-worker: &langfuse
+    image: langfuse/langfuse-worker:3
+    environment: &langfuse-env
+      DATABASE_URL: postgresql://langfuse:${LANGFUSE_DB_PASSWORD:-}@langfuse-db:5432/langfuse
+      SALT: ${LANGFUSE_SALT:-}
+      ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY:-}
+      TELEMETRY_ENABLED: "false"
+      CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+      CLICKHOUSE_URL: http://clickhouse:8123
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-}
+      CLICKHOUSE_CLUSTER_ENABLED: "false"
+      LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_EVENT_UPLOAD_REGION: auto
+      LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: minio
+      LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${MINIO_PASSWORD:-}
+      LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://minio:9000
+      LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+      LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+      REDIS_CONNECTION_STRING: redis://valkey:6379/1
+    depends_on:
+      langfuse-db: {condition: service_healthy}
+      clickhouse: {condition: service_healthy}
+      minio: {condition: service_started}
+      valkey: {condition: service_healthy}
+    profiles: [obs]
+
+  langfuse-web:
+    <<: *langfuse
+    image: langfuse/langfuse:3
+    environment:
+      <<: *langfuse-env
+      NEXTAUTH_URL: http://localhost:3001
+      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:-}
+      AUTH_DISABLE_SIGNUP: "true"
+      LANGFUSE_INIT_ORG_ID: agentorch
+      LANGFUSE_INIT_ORG_NAME: agentorch
+      LANGFUSE_INIT_PROJECT_ID: agentorch
+      LANGFUSE_INIT_PROJECT_NAME: agentorch
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      LANGFUSE_INIT_USER_EMAIL: admin@agentorch.local
+      LANGFUSE_INIT_USER_NAME: admin
+      LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_ADMIN_PASSWORD:-}
+    ports: ["127.0.0.1:3001:3000"]
 
   # --- optional: OIDC (make up-auth) ---
   keycloak:
@@ -117,8 +218,11 @@ services:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: admin
     volumes: [./keycloak:/opt/keycloak/data/import:ro]
-    ports: ["127.0.0.1:8080:8080"]
+    ports: ["127.0.0.1:8081:8080"]  # 8080 is the UI
     profiles: [auth]
 
 volumes:
   pgdata:
+  langfuse-db:
+  clickhouse:
+  minio:

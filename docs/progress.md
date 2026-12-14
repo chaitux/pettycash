@@ -108,3 +108,23 @@ refund; invents a vendor id) - candidates for prompt or output-check work. worke
 coverage 45%. NFR-2 p95 sits at its 5 s limit.
 Next: Phase 7 - observability (OTel traces, Prometheus metrics, Grafana dashboard, alerts,
 Langfuse profile, runbook).
+
+## Phase 7 - Observability (2026-12-14)
+Done:
+- Metrics (`agentorch/telemetry.py`): HTTP requests and latency by route, tool calls by status,
+  token denials by caveat, runs finished and duration, LLM latency and tokens per node, pending
+  approvals and oldest age, dead letters. API `/metrics/`, workers on :9101.
+- Traces: OTel SDK spans for HTTP requests, Celery tasks, LLM calls (GenAI attributes: model,
+  input/output tokens) and tool calls (status, denied caveats), all tagged with the run id. Off
+  unless `AO_OTEL_ENDPOINT` is set; `make up-obs` sets it.
+- `make up-obs`: OTel collector -> self-hosted Langfuse v3 (web, worker, ClickHouse, MinIO, own
+  Postgres; keys from `make keys`), Prometheus with 7 alert rules, Grafana with a provisioned
+  10-panel dashboard. Runbook: `docs/runbooks/alerts.md`.
+- Checked live: 4/4 Prometheus targets up, 7 rules loaded (promtool), dashboard provisioned and
+  readable anonymously, one injected-invoice run produced worker metrics and a Langfuse trace
+  "task start_run" with 22 spans.
+- Repo published: github.com/chaitux/agent-orchestrator (public), with README.
+Found: minio/minio is no longer on Docker Hub (A34); collector 0.115.0 tag did not exist (0.140.0);
+a compose `environment:` override replaces the shared block, fixed by setting values in the anchor.
+Open: Keycloak realm import (`infra/keycloak/`) still missing - Phase 8 or 9.
+Next: Phase 8 - CI/CD (GitHub Actions: lint, types, tests, scanners, SBOM, eval gate).

@@ -1,12 +1,12 @@
-COMPOSE = docker compose -f infra/docker-compose.yml
+COMPOSE = docker compose --env-file .env -f infra/docker-compose.yml
 BE = cd backend && uv run
 
 .PHONY: up up-obs up-auth up-ui down test test-int e2e lint fmt migrate seed eval load keys backup restore models
 
 up: .env  ## core stack: postgres, valkey, api, worker, beat
 	$(COMPOSE) up -d --build
-up-obs: .env
-	$(COMPOSE) --profile obs up -d --build
+up-obs: .env  ## core + Prometheus :9090, Grafana :3000, Langfuse :3001, OTel collector
+	AO_OTEL_ENDPOINT=http://otel-collector:4318 $(COMPOSE) --profile obs up -d --build
 up-auth: .env
 	$(COMPOSE) --profile auth up -d --build
 up-ui: .env
@@ -20,6 +20,7 @@ down:
 
 keys:  ## write a fresh token root key and dev JWT secret into .env
 	@$(BE) python -m agentorch.tokens.keys >> ../.env
+	@$(BE) python -m agentorch.tokens.keys --obs >> ../.env
 
 models:  ## pull local models (free)
 	ollama pull qwen3:8b && ollama pull qwen3:4b && ollama pull nomic-embed-text

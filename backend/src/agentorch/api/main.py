@@ -6,8 +6,10 @@ import redis
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from prometheus_client import make_asgi_app
 from sqlalchemy import text
 
+from agentorch import telemetry
 from agentorch.api.routes import router
 from agentorch.db.session import get_engine
 from agentorch.log import correlation_id, setup_logging
@@ -25,6 +27,7 @@ SECURITY_HEADERS = {
 
 def create_app() -> FastAPI:
     setup_logging()
+    telemetry.setup_tracing("agentorch-api")
     settings = get_settings()
     app = FastAPI(title="agentorch", version="0.1.0")
     app.add_middleware(
@@ -47,12 +50,29 @@ def create_app() -> FastAPI:
             if not limiter.allow(request.headers.get("authorization") or str(request.client)):
                 return problem(429, "Too many requests")
         correlation_id.set(request.headers.get("X-Request-ID") or uuid.uuid4().hex)
-        response = await call_next(request)
+        start = time.perf_counter()
+        with telemetry.tracer.start_as_current_span(f"{request.method} {request.url.path}") as span:
+            response = await call_next(request)
+            # Route template, not the raw path, keeps label cardinality bounded.
+            route = getattr(request.scope.get("route"), "path", "unmatched")
+            span.update_name(f"{request.method} {route}")
+            span.set_attributes(
+                {
+                    "http.request.method": request.method,
+                    "http.route": route,
+                    "http.response.status_code": response.status_code,
+                }
+            )
+        telemetry.HTTP_REQUESTS.labels(request.method, route, str(response.status_code)).inc()
+        telemetry.HTTP_SECONDS.labels(request.method, route).observe(time.perf_counter() - start)
         response.headers.update(SECURITY_HEADERS)
         response.headers["X-Request-ID"] = correlation_id.get()
         return response
 
     app.include_router(router)
+    # Counts and latencies only, no request data. Reachable on the localhost-bound API port and
+    # inside the compose network; not proxied by the UI.
+    app.mount("/metrics", make_asgi_app())
 
     @app.exception_handler(HTTPException)
     async def http_problem(_: Request, exc: HTTPException) -> Response:

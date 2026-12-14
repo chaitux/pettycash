@@ -21,7 +21,8 @@ call is verified against the token chain. See `docs/00-market-research.md`.
 - Phase 4 (core implementation): done 2026-12-14.
 - Phase 5 (frontend): done 2026-12-14. UI on http://localhost:8080 (`make up-ui`).
 - Phase 6 (tests and evals): done 2026-12-14. Results in docs/05-evals.md.
-- Phase 7 (observability): next.
+- Phase 7 (observability): done 2026-12-14. `make up-obs`: Grafana :3000, Prometheus :9090, Langfuse :3001.
+- Phase 8 (CI/CD): next.
 
 ## Commands
 - `make up` (core stack, API on http://localhost:8010), `make down`, `make test`, `make lint`

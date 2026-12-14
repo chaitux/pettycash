@@ -12,7 +12,7 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from agentorch import audit
+from agentorch import audit, telemetry
 from agentorch.db.models import Policy, Run, ToolCall
 from agentorch.tokens.service import CallFacts, authorize
 
@@ -75,6 +75,24 @@ def idem_key(run_id: str, tool: str, args: dict[str, Any]) -> str:
 
 def call(session: Session, ctx: CallContext, name: str, raw_args: dict[str, Any]) -> ToolResult:
     """Run one tool call in its own transaction. Never raises for expected failures."""
+    with telemetry.tracer.start_as_current_span(f"execute_tool {name}") as span:
+        res = _dispatch(session, ctx, name, raw_args)
+        span.set_attributes(
+            {
+                "gen_ai.tool.name": name,
+                "agentorch.run_id": ctx.run_id,
+                "agentorch.agent": ctx.agent,
+                "agentorch.tool.status": res.status,
+                "agentorch.token.denied_by": ",".join(res.denied_by or []),
+            }
+        )
+    telemetry.record_tool_call(name, res.status, res.denied_by)
+    return res
+
+
+def _dispatch(
+    session: Session, ctx: CallContext, name: str, raw_args: dict[str, Any]
+) -> ToolResult:
     spec = TOOLS.get(name)
     if spec is None or name not in AGENT_TOOLS.get(ctx.agent, frozenset()):
         return ToolResult("denied", {"error": f"tool {name} not available"}, ["tool"])

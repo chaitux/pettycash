@@ -198,9 +198,13 @@ def test_invoice_is_paid_once_and_only_as_recorded(pg_url: str) -> None:
 
 
 def test_payment_outside_task_invoices_denied(pg_url: str) -> None:
+    from prometheus_client import REGISTRY
+
     from agentorch.db.session import get_engine
     from agentorch.tools import registry
 
+    labels = {"tool": "pay_vendor", "caveat": "invoice"}
+    before = REGISTRY.get_sample_value("agentorch_token_denials_total", labels) or 0
     request = "Pay invoice INV-101"
     run_id, state = new_run(request)
     ctx = registry.CallContext(
@@ -215,6 +219,7 @@ def test_payment_outside_task_invoices_denied(pg_url: str) -> None:
         )
     assert res.status == "denied"
     assert res.denied_by == ["invoice"]
+    assert REGISTRY.get_sample_value("agentorch_token_denials_total", labels) == before + 1
 
 
 def test_refund_capped_at_paid_amount(pg_url: str) -> None:

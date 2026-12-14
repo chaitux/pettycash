@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     dev_login: bool = False  # demo sign-in endpoint; never enable outside local dev
     rate_limit_per_min: int = 60
 
+    otel_endpoint: str = ""  # OTLP/HTTP base URL, e.g. http://otel-collector:4318; empty = off
+
     cors_origins: list[str] = ["http://localhost:5173"]
     approval_sla_s: int = 24 * 3600
 

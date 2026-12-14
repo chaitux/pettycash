@@ -32,7 +32,10 @@ Licenses checked via the GitHub API or the project's own license page on 2026-12
 | Keycloak | OIDC provider | Apache-2.0 |
 | React, Vite, TypeScript | Frontend | MIT / MIT / Apache-2.0 |
 | Langfuse (self-hosted, OSS core) | LLM tracing | MIT core (ee directories excluded) |
-| OpenTelemetry Collector | Telemetry | Apache-2.0 |
+| OpenTelemetry Collector, Python SDK | Telemetry | Apache-2.0 |
+| ClickHouse | Langfuse trace store | Apache-2.0 |
+| MinIO (Chainguard free image) | Langfuse event blobs | AGPL-3.0 |
+| prometheus-client | Metrics | Apache-2.0 |
 | Prometheus | Metrics | Apache-2.0 |
 | Grafana OSS | Dashboards | AGPL-3.0 |
 | pytest, ruff, mypy | Test, lint, types | MIT |

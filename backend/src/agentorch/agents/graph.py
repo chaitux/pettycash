@@ -25,7 +25,7 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy.orm import Session
 
 import agentorch.tools.finance  # noqa: F401 - registers the tools
-from agentorch import audit
+from agentorch import audit, telemetry
 from agentorch.agents import llm, prompts
 from agentorch.agents.delegation import grant_for, scope_from_request
 from agentorch.db.models import RunEvent, TokenBlock
@@ -140,7 +140,9 @@ def build_graph(
         convo += [HumanMessage(f"User request: {state['request']}"), *state.get("messages", [])]
         convo.append(HumanMessage("Decide the next step as JSON."))
 
-        msg = llm.plain(models(Route.model_json_schema())).invoke(convo)
+        with telemetry.llm_call("supervisor", settings.model_primary, run_id) as out:
+            msg = llm.plain(models(Route.model_json_schema())).invoke(convo)
+            out.append(msg)
         used += llm.tokens_of(msg)
         try:
             route = Route.model_validate_json(str(msg.content))
@@ -210,7 +212,9 @@ def build_graph(
             pending: dict[str, Any] | None = None
             reply = ""
             for _ in range(MAX_TOOL_ROUNDS):
-                ai = model.invoke(msgs)
+                with telemetry.llm_call(agent, settings.model_primary, run_id) as out:
+                    ai = model.invoke(msgs)
+                    out.append(ai)
                 used += llm.tokens_of(ai)
                 msgs.append(ai)
                 calls = ai.tool_calls if isinstance(ai, AIMessage) else []

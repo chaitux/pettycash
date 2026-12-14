@@ -8,12 +8,14 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from celery import Task
+from celery.signals import worker_process_init
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.types import Command
-from sqlalchemy import select, text
+from prometheus_client import start_http_server
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import OperationalError
 
-from agentorch import audit
+from agentorch import audit, telemetry
 from agentorch.agents.delegation import root_grant
 from agentorch.agents.graph import build_graph, db, emit, initial_state
 from agentorch.db.models import Approval, DeadLetter, Policy, Run, RunEvent, ToolCall
@@ -56,6 +58,13 @@ def graph_for(run_id: str) -> Iterator[Any]:
                 log.warning("advisory unlock failed for %s", run_id)
 
 
+@worker_process_init.connect
+def _init_process(**_: Any) -> None:
+    """Per forked process: metrics endpoint and trace exporter (threads do not survive fork)."""
+    start_http_server(telemetry.WORKER_METRICS_PORT)
+    telemetry.setup_tracing("agentorch-worker")
+
+
 class RunTask(Task):  # type: ignore[misc]
     autoretry_for = RETRYABLE
     retry_backoff = 2
@@ -67,6 +76,7 @@ class RunTask(Task):  # type: ignore[misc]
         self, exc: BaseException, task_id: str, args: Any, kwargs: Any, einfo: Any
     ) -> None:
         run_id = args[0] if args else None
+        telemetry.DEAD_LETTERS.labels(self.name).inc()
         with db() as s, s.begin():
             s.add(DeadLetter(task=self.name, run_id=run_id, error=repr(exc)[:2000]))
             if run_id and (run := s.get(Run, run_id)) is not None:
@@ -107,6 +117,8 @@ def _settle(run_id: str, graph: Any) -> None:
         else:
             run.status = values.get("status", "completed")
             run.finished_at = datetime.now(UTC)
+            telemetry.RUNS_FINISHED.labels(run.status).inc()
+            telemetry.RUN_SECONDS.observe((run.finished_at - run.created_at).total_seconds())
             event = ("run.finished", {"status": run.status, "result": values.get("result", "")})
             if run.status == "completed":
                 done = s.scalars(
@@ -129,7 +141,12 @@ def _settle(run_id: str, graph: Any) -> None:
 @celery.task(base=RunTask, bind=True)
 def start_run(self: Task, run_id: str) -> None:
     correlation_id.set(run_id)
-    with graph_for(run_id) as graph:
+    with (
+        telemetry.tracer.start_as_current_span(
+            "task start_run", attributes={"agentorch.run_id": run_id}
+        ),
+        graph_for(run_id) as graph,
+    ):
         config = {"configurable": {"thread_id": run_id}}
         if graph.get_state(config).values:  # redelivery after a crash: continue, do not re-mint
             graph.invoke(None, config)
@@ -151,7 +168,12 @@ def start_run(self: Task, run_id: str) -> None:
 @celery.task(base=RunTask, bind=True)
 def resume_run(self: Task, run_id: str, decision: dict[str, Any]) -> None:
     correlation_id.set(run_id)
-    with graph_for(run_id) as graph:
+    with (
+        telemetry.tracer.start_as_current_span(
+            "task resume_run", attributes={"agentorch.run_id": run_id}
+        ),
+        graph_for(run_id) as graph,
+    ):
         with db() as s, s.begin():
             run = s.get(Run, run_id, with_for_update=True)
             approval = s.get(Approval, decision.get("approval_id"), with_for_update=True)
@@ -209,6 +231,11 @@ def maintenance() -> dict[str, int]:
         )
         stuck = [r for r in queued if not s.scalar(select(RunEvent.id).where(RunEvent.run_id == r))]
         resumes = [(a.run_id, decision_for(a)) for a in [*stale, *decided]]
+        oldest = s.scalar(select(func.min(Approval.created_at)).where(Approval.status == "pending"))
+        telemetry.APPROVALS_PENDING.set(
+            s.scalar(select(func.count()).where(Approval.status == "pending")) or 0
+        )
+        telemetry.APPROVAL_OLDEST_SECONDS.set((now - oldest).total_seconds() if oldest else 0)
     for run_id, decision in resumes:
         resume_run.delay(run_id, decision)
     for r in stuck:

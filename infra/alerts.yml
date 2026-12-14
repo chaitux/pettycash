@@ -1,0 +1,62 @@
+# Runbook for every alert: docs/runbooks/alerts.md
+groups:
+  - name: agentorch
+    rules:
+      - alert: TokenDenialSpike
+        expr: sum(increase(agentorch_token_denials_total[10m])) > 5
+        labels: {severity: page}
+        annotations:
+          summary: "More than 5 delegation-token denials in 10 minutes"
+          description: "Possible prompt-injection wave or a policy that is too tight. See the Token denials panel by caveat."
+          runbook: docs/runbooks/alerts.md#tokendenialspike
+
+      - alert: DeadLetters
+        expr: increase(agentorch_dead_letters_total[15m]) > 0
+        labels: {severity: page}
+        annotations:
+          summary: "A run task failed after all retries"
+          runbook: docs/runbooks/alerts.md#deadletters
+
+      - alert: ApprovalBacklog
+        expr: agentorch_approval_oldest_seconds > 4 * 3600
+        labels: {severity: ticket}
+        annotations:
+          summary: "Oldest pending approval is over 4 hours old (SLA 24 h)"
+          runbook: docs/runbooks/alerts.md#approvalbacklog
+
+      - alert: ApiErrorRate
+        expr: |
+          sum(rate(agentorch_http_requests_total{status=~"5.."}[5m]))
+            / clamp_min(sum(rate(agentorch_http_requests_total[5m])), 1e-9) > 0.05
+        for: 5m
+        labels: {severity: page}
+        annotations:
+          summary: "More than 5% of API requests fail with 5xx"
+          runbook: docs/runbooks/alerts.md#apierrorrate
+
+      - alert: ApiLatencyHigh
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(agentorch_http_request_seconds_bucket{route!~".*/events"}[5m]))) > 0.1
+        for: 10m
+        labels: {severity: ticket}
+        annotations:
+          summary: "API p95 above 100 ms (NFR-7)"
+          runbook: docs/runbooks/alerts.md#apilatencyhigh
+
+      - alert: LlmLatencyHigh
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(agentorch_llm_call_seconds_bucket[15m]))) > 10
+        for: 15m
+        labels: {severity: ticket}
+        annotations:
+          summary: "LLM call p95 above 10 s"
+          runbook: docs/runbooks/alerts.md#llmlatencyhigh
+
+      - alert: TargetDown
+        expr: up == 0
+        for: 2m
+        labels: {severity: page}
+        annotations:
+          summary: "{{ $labels.job }} target {{ $labels.instance }} is down"
+          runbook: docs/runbooks/alerts.md#targetdown
