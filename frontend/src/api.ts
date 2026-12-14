@@ -35,7 +35,11 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T>(session: Session | null, path: string, init: RequestInit = {}): Promise<T> {
+export async function api<T>(
+  session: Session | null,
+  path: string,
+  init: RequestInit = {},
+): Promise<T> {
   const res = await fetch(path, {
     ...init,
     headers: {
@@ -46,7 +50,7 @@ export async function api<T>(session: Session | null, path: string, init: Reques
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({ title: res.statusText }));
-    throw new ApiError(res.status, body.title ?? body.detail ?? res.statusText);
+    throw new ApiError(res.status, body.detail ?? body.title ?? res.statusText);
   }
   return (await res.json()) as T;
 }

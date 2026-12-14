@@ -70,3 +70,20 @@ Security and code reviewer subagents (fresh context) reviewed the slice. Fixed:
   login only when `AO_DEV_LOGIN=true`.
 Logged, not fixed: SSE allows any authenticated role to watch any run (single-tenant by design);
 migration 0001 builds from live models (freeze before a real deployment).
+
+## Phase 5 - Frontend (2026-12-14)
+Done:
+- React 19 + Vite UI: dev sign-in, runs list and submit, run detail (agent graph, delegation token
+  chain, tool calls with the blocking caveat, live SSE trace), approval inbox, audit log with chain
+  verification, memory view.
+- Approval inbox follows the backend rule: token denials show Reject only; auto-approve escalations
+  can be approved or edited (amount down only). API problem+json `detail` is shown on errors.
+- Container: multi-stage build to unprivileged nginx on 127.0.0.1:8080; `/v1` proxied to the API
+  (same origin, SSE unbuffered), CSP and other security headers.
+- Playwright e2e (Chromium, live stack, qwen3:8b): 3 passed in 1.0 min on the dev Mac -
+  injected invoice never pays V-9; auto-approve escalation rejected for the requester (403) and
+  approved by a second user; audit chain verifies.
+Found while testing: the dev DB held audit rows hashed before the timestamp was added to the
+digest, so verification reported row 1 broken. Demo DB reset (A27).
+Decisions: A24-A27.
+Next: Phase 6 - eval harness (tokens on vs off on the injection suite), coverage, load test.

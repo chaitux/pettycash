@@ -34,7 +34,9 @@ export default function Audit() {
       <p>
         Append-only and hash-chained. <button onClick={verify}>Verify chain</button>{" "}
         {broken === null && <span className="status completed">chain intact</span>}
-        {typeof broken === "number" && <span className="status failed">broken at row {broken}</span>}
+        {typeof broken === "number" && (
+          <span className="status failed">broken at row {broken}</span>
+        )}
       </p>
       <table>
         <thead>

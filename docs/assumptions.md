@@ -28,3 +28,7 @@ the detail.
 | A21 | 2026-12-14 | Attacker modeled as a registered vendor (V-9); no tool takes a raw bank account | Tool with free-form account field | Removes a whole attack class by design; payee swap is the realistic remaining attack |
 | A22 | 2026-12-14 | Approvers cannot override token denials, only the auto-approve threshold | Approver-signed override token (original design) | Security review showed an override defeats the token; a human cannot be the weak link for payee swaps |
 | A23 | 2026-12-14 | Payment must equal the invoice amount exactly; partial payments unsupported | Partial payments | Removes the repeat-partial-payment drain path; partials can be added with a remaining-balance check |
+| A24 | 2026-12-14 | UI served by nginx in compose and proxies `/v1` to the API (same origin) | CORS from a separate UI origin | No CORS surface in the default stack; SSE works with buffering off |
+| A25 | 2026-12-14 | UI published on 127.0.0.1:8080 | 5173 | 5173 is used by another local dev server on the build host |
+| A26 | 2026-12-14 | e2e runs against the live stack and local model, serially, no mocks | Mocked API | The point is to show the real token checks; runs take tens of seconds each |
+| A27 | 2026-12-14 | Demo DB reset when the audit hash format changed (timestamp added) | Migrating old rows | Pre-release demo data only; a real deployment would version the digest |

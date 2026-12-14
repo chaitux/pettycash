@@ -65,7 +65,10 @@ export default function RunDetail() {
   const [events, setEvents] = useState<RunEvent[]>([]);
 
   useEffect(() => {
-    const load = () => api<Detail>(session, `/v1/runs/${id}`).then(setRun).catch(() => undefined);
+    const load = () =>
+      api<Detail>(session, `/v1/runs/${id}`)
+        .then(setRun)
+        .catch(() => undefined);
     load();
     const stop = streamEvents(session, id, (e) => {
       setEvents((prev) => (prev.some((p) => p.id === e.id) ? prev : [...prev, e]));

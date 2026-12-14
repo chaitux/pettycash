@@ -15,12 +15,16 @@ export default function Memory() {
   const session = useSession();
   const [rows, setRows] = useState<Mem[]>([]);
   useEffect(() => {
-    api<Mem[]>(session, "/v1/memories").then(setRows).catch(() => undefined);
+    api<Mem[]>(session, "/v1/memories")
+      .then(setRows)
+      .catch(() => undefined);
   }, [session]);
   return (
     <section>
       <h1>Memory</h1>
-      <p className="hint">Long-term memory is advisory context only. It can never change a token.</p>
+      <p className="hint">
+        Long-term memory is advisory context only. It can never change a token.
+      </p>
       <table>
         <thead>
           <tr>
@@ -34,7 +38,9 @@ export default function Memory() {
           {rows.map((m) => (
             <tr key={m.id}>
               <td>
-                <span className={`status ${m.trust === "trusted" ? "completed" : "waiting_approval"}`}>
+                <span
+                  className={`status ${m.trust === "trusted" ? "completed" : "waiting_approval"}`}
+                >
                   {m.trust}
                 </span>
               </td>
