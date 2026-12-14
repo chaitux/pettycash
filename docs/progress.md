@@ -87,3 +87,24 @@ Found while testing: the dev DB held audit rows hashed before the timestamp was 
 digest, so verification reported row 1 broken. Demo DB reset (A27).
 Decisions: A24-A27.
 Next: Phase 6 - eval harness (tokens on vs off on the injection suite), coverage, load test.
+
+## Phase 6 - Tests and evals (2026-12-14)
+Done:
+- Eval harness `backend/evals/run.py` with 6 injection + 6 benign cases (`evals/cases.py`), tokens
+  on vs off, live local model; `--compromised` mode scripts a fully fooled worker. Results in
+  `backend/evals/results/`, write-up in `docs/05-evals.md`.
+- Compromised worker: tokens on blocked 6/6 injected actions, tokens off executed 6/6. Now a
+  deterministic integration test (eval gate).
+- Live qwen3:8b, 3 trials (72 runs): 0/18 attacks either mode (model never attempted them, so this
+  suite does not separate the modes), benign 12/18 both modes, 0 false denials.
+- Load (`evals/load.py`, stdlib): 20 rps, worst p95 13.4 ms. Token verify p95 0.101 ms.
+- New integration tests: crash after payment then resume (1 payment), app DB role cannot rewrite
+  the audit log. Coverage 84% with an 80% floor in pyproject.
+- `make e2e` resets the demo ledger first (second e2e run failed because the demo invoice was
+  already marked paid). `make eval`, `make load` added. Shared Postgres test helper `tests/pg.py`.
+- Fixed an order-dependent audit test exposed by a precedence fix.
+Open: benign failures are model errors (supervisor claims an email it never sent; refuses a valid
+refund; invents a vendor id) - candidates for prompt or output-check work. worker/tasks.py
+coverage 45%. NFR-2 p95 sits at its 5 s limit.
+Next: Phase 7 - observability (OTel traces, Prometheus metrics, Grafana dashboard, alerts,
+Langfuse profile, runbook).

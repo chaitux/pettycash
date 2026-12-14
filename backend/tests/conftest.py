@@ -9,6 +9,7 @@ from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 
 from agentorch.tokens.service import new_private_hex
+from tests.pg import migrated_postgres
 
 os.environ.setdefault("AO_TOKEN_PRIVATE_KEY", new_private_hex())
 os.environ.setdefault("AO_DEV_JWT_SECRET", "test-secret-" + "0" * 32)
@@ -24,7 +25,7 @@ class DemoChat(BaseChatModel):
     def _llm_type(self) -> str:
         return "demo"
 
-    def bind_tools(self, tools: Any, **_: Any) -> "DemoChat":  # type: ignore[override]
+    def bind_tools(self, tools: Any, **_: Any) -> "DemoChat":
         return self
 
     def _generate(
@@ -50,29 +51,6 @@ def tool(name: str, **args: Any) -> AIMessage:
 @pytest.fixture(scope="session")
 def pg_url() -> Iterator[str]:
     """Real Postgres + pgvector with migrations applied (needs Docker)."""
-    from testcontainers.community.postgres import PostgresContainer
-
-    with PostgresContainer("pgvector/pgvector:pg17", driver="psycopg") as pg:
-        url = pg.get_connection_url()
-        os.environ["AO_DATABASE_URL"] = url
-        os.environ["AO_OLLAMA_URL"] = "http://127.0.0.1:9"  # memory embedder off in tests
-        from agentorch.db.session import get_engine
-        from agentorch.settings import get_settings
-
-        get_settings.cache_clear()
-        get_engine.cache_clear()
-        from alembic import command
-        from alembic.config import Config
-
-        cfg = Config(os.path.join(os.path.dirname(__file__), "..", "alembic.ini"))
-        cfg.set_main_option(
-            "script_location", os.path.join(os.path.dirname(__file__), "..", "migrations")
-        )
-        command.upgrade(cfg, "head")
-        from sqlalchemy.orm import Session
-
-        from agentorch.db.seed import seed
-
-        with Session(get_engine()) as s:
-            seed(s)
+    os.environ["AO_OLLAMA_URL"] = "http://127.0.0.1:9"  # memory embedder off in tests
+    with migrated_postgres() as url:
         yield url

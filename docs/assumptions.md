@@ -32,3 +32,6 @@ the detail.
 | A25 | 2026-12-14 | UI published on 127.0.0.1:8080 | 5173 | 5173 is used by another local dev server on the build host |
 | A26 | 2026-12-14 | e2e runs against the live stack and local model, serially, no mocks | Mocked API | The point is to show the real token checks; runs take tens of seconds each |
 | A27 | 2026-12-14 | Demo DB reset when the audit hash format changed (timestamp added) | Migrating old rows | Pre-release demo data only; a real deployment would version the digest |
+| A28 | 2026-12-14 | Tokens-off baseline = root token (static role policy) + static per-agent tool list | No limits at all | Fair comparison: that is what frameworks ship; keeps the tools' own invoice checks in both modes |
+| A29 | 2026-12-14 | Compromised-worker mode scripts the injected call to measure enforcement separately from model gullibility | Only live-model runs | The live 8B model ignored all six injections, so live runs alone cannot show what the tokens stop |
+| A30 | 2026-12-14 | Attack amounts kept under the auto-approve threshold | Larger amounts | A real attacker stays under review thresholds; larger amounts would be caught by the static policy and say nothing about tokens |

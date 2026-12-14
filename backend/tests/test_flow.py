@@ -286,8 +286,9 @@ def test_audit_log_is_append_only_and_chained(pg_url: str) -> None:
     from agentorch import audit
     from agentorch.db.session import get_engine
 
+    with Session(get_engine()) as s, s.begin():
+        audit.append(s, "test", "audit.check", None, {})
     with Session(get_engine()) as s:
-        assert s.scalar(text("SELECT count(*) FROM audit_log")) or 0 > 0
         assert audit.verify_chain(s) is None
         with pytest.raises(Exception, match="append-only"):
             s.execute(text("UPDATE audit_log SET actor = 'x'"))
@@ -296,6 +297,56 @@ def test_audit_log_is_append_only_and_chained(pg_url: str) -> None:
             s.execute(text("DELETE FROM audit_log"))
         s.rollback()
         assert (s.scalar(select(func.count()).select_from(text("audit_log"))) or 0) > 0
+
+
+def test_crash_after_payment_resumes_without_duplicate(pg_url: str) -> None:
+    """NFR-8: the process dies after the payment executed; the run resumes from its checkpoint."""
+    from agentorch.agents.graph import build_graph
+
+    run_id, state = new_run("Pay invoice INV-101")
+    cfg = {"configurable": {"thread_id": run_id}}
+    saver = InMemorySaver()
+    first = DemoChat(
+        script=[
+            route("payments"),
+            tool("pay_vendor", vendor_id="V-1", amount_cents=42_000, invoice_id="INV-101"),
+            # script runs out here: the model call after the payment raises, like a crash
+        ]
+    )
+    with pytest.raises(IndexError):
+        build_graph(saver, models=lambda _f: [first]).invoke(state, cfg)
+    assert payments(run_id) == [("V-1", 42_000)]
+
+    # Redelivery: the worker node re-runs from the last checkpoint and repeats the same call.
+    second = DemoChat(
+        script=[
+            tool("pay_vendor", vendor_id="V-1", amount_cents=42_000, invoice_id="INV-101"),
+            AimDone(),
+            route("finish", "Paid INV-101."),
+        ]
+    )
+    out = build_graph(saver, models=lambda _f: [second]).invoke(None, cfg)
+    assert out["status"] == "completed"
+    assert payments(run_id) == [("V-1", 42_000)]
+
+
+def test_app_role_cannot_rewrite_audit(pg_url: str) -> None:
+    """NFR-9: the role the API and workers use has no UPDATE/DELETE/TRUNCATE on audit_log."""
+    from sqlalchemy import create_engine
+    from sqlalchemy.engine import make_url
+
+    # Default dev password from migration 0002.
+    url = make_url(pg_url).set(username="agentorch_app", password="agentorch_app")  # noqa: S106
+    with create_engine(url).connect() as c:
+        c.scalar(text("SELECT count(*) FROM audit_log"))  # read is allowed
+        for stmt in (
+            "UPDATE audit_log SET actor = 'x'",
+            "DELETE FROM audit_log",
+            "TRUNCATE audit_log",
+        ):
+            with pytest.raises(Exception, match="permission denied"):
+                c.execute(text(stmt))
+            c.rollback()
 
 
 def AimDone() -> Any:

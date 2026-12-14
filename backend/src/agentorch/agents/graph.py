@@ -103,9 +103,19 @@ def _tool_schemas(agent: str) -> list[dict[str, Any]]:
 
 
 def build_graph(
-    checkpointer: BaseCheckpointSaver[Any] | None, models: ModelFactory = llm.chat_models
+    checkpointer: BaseCheckpointSaver[Any] | None,
+    models: ModelFactory = llm.chat_models,
+    attenuate_tokens: bool = True,  # False only for the eval baseline (static role policy)
 ) -> CompiledStateGraph[RunState, Any, RunState, RunState]:
     settings = get_settings()
+
+    def worker_token(state: RunState, agent: str) -> Any:
+        """Root token plus this worker's delegation block, derived from trusted data only."""
+        root = decode(state["root_token"], keypair().public_key)
+        if not attenuate_tokens:
+            return root
+        with db() as s:
+            return attenuate(root, grant_for(s, agent, scope_from_request(s, state["request"])))
 
     def supervisor(state: RunState) -> RunState:
         run_id = state["run_id"]
@@ -114,7 +124,12 @@ def build_graph(
         if steps > settings.max_steps or used > settings.max_llm_tokens:
             reason = "step limit" if steps > settings.max_steps else "token budget"
             emit(run_id, "run.stopped", {"reason": reason})
-            return {"status": "failed", "result": f"Stopped: {reason}.", "next": "finish"}
+            return {
+                "status": "failed",
+                "result": f"Stopped: {reason}.",
+                "next": "finish",
+                "tokens_used": used,
+            }
 
         convo: list[BaseMessage] = [SystemMessage(prompts.SUPERVISOR)]
         if steps == 1:
@@ -167,10 +182,8 @@ def build_graph(
     def make_worker(agent: Worker) -> Callable[[RunState], RunState]:
         def worker(state: RunState) -> RunState:
             run_id = state["run_id"]
-            root = decode(state["root_token"], keypair().public_key)
+            token = worker_token(state, agent)
             with db() as s, s.begin():
-                grant = grant_for(s, agent, scope_from_request(s, state["request"]))
-                token = attenuate(root, grant)
                 s.add(TokenBlock(run_id=run_id, holder=agent, checks=describe(token)[-1]))
                 audit.append(
                     s,
@@ -238,12 +251,6 @@ def build_graph(
             return {"messages": [report], "tokens_used": used, "pending": pending}
 
         return worker
-
-    def worker_token(state: RunState, agent: str) -> Any:
-        """Root token plus this worker's delegation block, derived from trusted data only."""
-        root = decode(state["root_token"], keypair().public_key)
-        with db() as s:
-            return attenuate(root, grant_for(s, agent, scope_from_request(s, state["request"])))
 
     def approval_gate(state: RunState) -> RunState:
         pending = state["pending"]

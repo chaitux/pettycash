@@ -1,3 +1,4 @@
+import statistics
 import time
 from datetime import UTC, datetime, timedelta
 
@@ -95,9 +96,11 @@ def test_roundtrip_and_tamper() -> None:
 def test_verify_is_fast() -> None:
     child = attenuate(root(), Grant(payees=frozenset({"V-1"}), max_amount_cents=42_000))
     data = encode(child)
-    n = 200
-    start = time.perf_counter()
-    for _ in range(n):
+    samples = []
+    for _ in range(1000):  # NFR-1: decode + verify signatures + run the authorizer
+        start = time.perf_counter()
         authorize(decode(data, KP.public_key), pay(100))
-    per_call_ms = (time.perf_counter() - start) * 1000 / n
-    assert per_call_ms < 5, per_call_ms
+        samples.append((time.perf_counter() - start) * 1000)
+    p95 = statistics.quantiles(samples, n=100)[94]
+    print(f"token verify p50={statistics.median(samples):.3f}ms p95={p95:.3f}ms (n=1000)")
+    assert p95 < 5, p95

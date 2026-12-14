@@ -20,10 +20,12 @@ call is verified against the token chain. See `docs/00-market-research.md`.
 - Phase 3 (scaffold): done 2026-12-14.
 - Phase 4 (core implementation): done 2026-12-14.
 - Phase 5 (frontend): done 2026-12-14. UI on http://localhost:8080 (`make up-ui`).
-- Phase 6 (tests and evals): next.
+- Phase 6 (tests and evals): done 2026-12-14. Results in docs/05-evals.md.
+- Phase 7 (observability): next.
 
 ## Commands
 - `make up` (core stack, API on http://localhost:8010), `make down`, `make test`, `make lint`
+- `make e2e` (UI stack up), `make eval` (~30 min, live model), `make load` (stack up)
 - `make models` pulls local models; Ollama must be running on the host (`ollama serve`)
 - Backend: `cd backend && uv run pytest -q` (unit), `-m integration` (Docker), `-m llm` (Ollama)
 
@@ -31,4 +33,4 @@ call is verified against the token chain. See `docs/00-market-research.md`.
 - `backend/src/agentorch/`: `api` (FastAPI), `agents` (LangGraph), `tools` (registry + finance
   tools), `tokens` (Biscuit mint/attenuate/authorize), `db` (models, session), `worker` (Celery),
   `memory` (pgvector)
-- `infra/` Compose and configs; `evals/` eval harness; `docs/` design, ADRs, plans, progress
+- `infra/` Compose and configs; `backend/evals/` eval harness and load script; `docs/` design, ADRs, plans, progress
