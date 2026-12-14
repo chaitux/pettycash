@@ -58,23 +58,35 @@ function activeNode(events: RunEvent[]): string {
   return "";
 }
 
-export default function RunDetail() {
+/** Keyed by run id so state never carries over between runs. */
+export default function RunDetailPage() {
   const { id = "" } = useParams();
+  return <RunDetail key={id} id={id} />;
+}
+
+function RunDetail({ id }: { id: string }) {
   const session = useSession();
   const [run, setRun] = useState<Detail | null>(null);
   const [events, setEvents] = useState<RunEvent[]>([]);
 
   useEffect(() => {
+    let cancelled = false;
+    let pending: ReturnType<typeof setTimeout> | undefined;
     const load = () =>
-      api<Detail>(session, `/v1/runs/${id}`)
-        .then(setRun)
+      api<Detail>(session, `/v1/runs/${encodeURIComponent(id)}`)
+        .then((r) => !cancelled && setRun(r))
         .catch(() => undefined);
     load();
     const stop = streamEvents(session, id, (e) => {
       setEvents((prev) => (prev.some((p) => p.id === e.id) ? prev : [...prev, e]));
-      load();
+      clearTimeout(pending); // one refresh per burst of events
+      pending = setTimeout(load, 300);
     });
-    return stop;
+    return () => {
+      cancelled = true;
+      clearTimeout(pending);
+      stop();
+    };
   }, [id, session]);
 
   if (!run) return <p>Loading...</p>;

@@ -23,7 +23,10 @@ export default function Runs() {
   useEffect(() => {
     const load = () =>
       api<{ items: Run[] }>(session, "/v1/runs?limit=50")
-        .then((r) => setRuns(r.items))
+        .then((r) => {
+          setRuns(r.items);
+          setError("");
+        })
         .catch((e) => setError(String(e)));
     load();
     const t = setInterval(load, 3000);

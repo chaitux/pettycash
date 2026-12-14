@@ -8,6 +8,9 @@ x-backend: &backend
     AO_DATABASE_URL: postgresql+psycopg://agentorch_app:agentorch_app@postgres:5432/agentorch
     AO_BROKER_URL: redis://valkey:6379/0
     AO_DEV_LOGIN: "true"  # local demo sign-in; disable when Keycloak is used
+    # uvicorn trusts X-Forwarded-For from the UI proxy, so rate limits see real clients. Safe only
+    # while the API port is bound to localhost; set the proxy's address instead if exposed.
+    FORWARDED_ALLOW_IPS: "*"
     AO_OLLAMA_URL: http://host.docker.internal:11434
   extra_hosts: ["host.docker.internal:host-gateway"]
   depends_on:
@@ -75,7 +78,8 @@ services:
   frontend:
     build: ../frontend
     ports: ["127.0.0.1:8080:8080"]  # 5173 is left to the Vite dev server
-    depends_on: [api]
+    depends_on:
+      api: {condition: service_healthy}
     profiles: [ui]
 
   # --- optional: observability (make up-obs) ---

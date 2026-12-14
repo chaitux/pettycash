@@ -23,10 +23,11 @@ export default function Audit() {
       .catch(() => undefined);
   }, [session]);
 
+  const [error, setError] = useState("");
   const verify = () =>
-    api<{ chain_broken_at: number | null }>(session, "/v1/audit?limit=1&verify=true").then((r) =>
-      setBroken(r.chain_broken_at),
-    );
+    api<{ chain_broken_at: number | null }>(session, "/v1/audit?limit=1&verify=true")
+      .then((r) => setBroken(r.chain_broken_at))
+      .catch((e) => setError(e instanceof Error ? e.message : String(e)));
 
   return (
     <section>
@@ -36,6 +37,11 @@ export default function Audit() {
         {broken === null && <span className="status completed">chain intact</span>}
         {typeof broken === "number" && (
           <span className="status failed">broken at row {broken}</span>
+        )}
+        {error && (
+          <span role="alert" className="status failed">
+            {error}
+          </span>
         )}
       </p>
       <table>

@@ -1,7 +1,7 @@
 COMPOSE = docker compose -f infra/docker-compose.yml
 BE = cd backend && uv run
 
-.PHONY: up up-obs up-auth up-ui down test test-int lint fmt migrate seed eval keys backup restore models
+.PHONY: up up-obs up-auth up-ui down test test-int e2e lint fmt migrate seed eval load keys backup restore models
 
 up: .env  ## core stack: postgres, valkey, api, worker, beat
 	$(COMPOSE) up -d --build
@@ -37,8 +37,13 @@ migrate:
 	$(COMPOSE) run --rm migrate
 seed:
 	$(COMPOSE) run --rm api python -m agentorch.db.seed
-eval:
+eval:  ## injection + benign suites, tokens on vs off (live local model, ~30 min)
 	$(BE) python -m evals.run
+load:  ## NFR-7: 20 rps against non-LLM endpoints for 30 s (stack must be up)
+	$(BE) python -m evals.load
+e2e:  ## Playwright against the running UI stack; resets the demo ledger first
+	$(COMPOSE) exec -T postgres psql -U agentorch -qc "DELETE FROM payments; UPDATE invoices SET status = 'open'"
+	cd frontend && npx playwright test
 
 backup:
 	mkdir -p backups && $(COMPOSE) exec -T postgres pg_dump -U agentorch agentorch > backups/agentorch-$$(date +%Y%m%d%H%M%S).sql

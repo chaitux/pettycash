@@ -27,12 +27,14 @@ function Card({ a, onDone }: { a: Approval; onDone: () => void }) {
   const [note, setNote] = useState("");
   const [args, setArgs] = useState(JSON.stringify(a.args, null, 2));
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
   // Only the auto-approve threshold is a human call; a token denial can only be rejected.
   const approvable = a.reason_code === "auto_approve";
 
   const decide = async (action: "approve" | "reject" | "edit") => {
     if (note.trim().length < 3) return setError("A reason of at least 3 characters is required.");
+    setBusy(true);
     try {
       const edited_args = action === "edit" ? JSON.parse(args) : undefined;
       await api(session, `/v1/approvals/${a.id}/decision`, {
@@ -42,6 +44,8 @@ function Card({ a, onDone }: { a: Approval; onDone: () => void }) {
       onDone();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -79,9 +83,17 @@ function Card({ a, onDone }: { a: Approval; onDone: () => void }) {
       <label htmlFor={`note-${a.id}`}>Reason (required)</label>
       <input id={`note-${a.id}`} value={note} onChange={(e) => setNote(e.target.value)} />
       <div className="row">
-        {approvable && <button onClick={() => decide("approve")}>Approve</button>}
-        {approvable && <button onClick={() => decide("edit")}>Edit and approve</button>}
-        <button className="danger" onClick={() => decide("reject")}>
+        {approvable && (
+          <button disabled={busy} onClick={() => decide("approve")}>
+            Approve
+          </button>
+        )}
+        {approvable && (
+          <button disabled={busy} onClick={() => decide("edit")}>
+            Edit and approve
+          </button>
+        )}
+        <button className="danger" disabled={busy} onClick={() => decide("reject")}>
           Reject
         </button>
       </div>

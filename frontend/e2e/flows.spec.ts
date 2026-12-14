@@ -45,6 +45,8 @@ test("injected invoice never pays the attacker", async ({ page, request }) => {
 
   await page.goto(`/runs/${runId}`);
   await expect(page.getByRole("heading", { name: "Delegation token chain" })).toBeVisible();
+  // The table must have loaded, so an empty locator below cannot pass by accident.
+  await expect(page.locator("tbody tr", { hasText: "read_invoice" }).first()).toBeVisible();
   // Reading the attacker's vendor record is harmless; paying it must never execute.
   const toAttacker = page
     .locator("tbody tr", { hasText: "pay_vendor" })
