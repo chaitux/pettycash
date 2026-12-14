@@ -1,0 +1,16 @@
+# Assumptions and autonomous decisions
+
+Decisions made without asking, per autonomy mode. Each can be reversed; the ADR or doc named holds
+the detail.
+
+| # | Date | Decision | Alternatives | Why |
+|---|---|---|---|---|
+| A1 | 2026-12-14 | R0 "get to know me" skipped; domain and differentiator chosen from research evidence only | Interview the user | User asked that research be about the project, not about them |
+| A2 | 2026-12-14 | Differentiator: attenuating delegation tokens (ADR 0001) | Failure attribution; cost-priced escalation | Top score; deterministic metric; works with small local models |
+| A3 | 2026-12-14 | Domain: finance back-office (user picked the recommended option) | Workplace assistant, travel, IT ops | Clearest caveats (amount, payee); maps to AgentDojo banking suite |
+| A4 | 2026-12-14 | Models: qwen3:8b primary, qwen3:4b fallback, nomic-embed-text | Llama 3.1 8B, Gemma | 16 GB RAM; Qwen3 supports tool calling in Ollama; Apache-2.0 |
+| A5 | 2026-12-14 | Ollama installed from the official release tarball into ~/.local (no Homebrew on this machine) | Install Homebrew; Ollama.app | Smallest footprint, no admin rights needed |
+| A6 | 2026-12-14 | Valkey instead of Redis | Redis 8 | BSD license, drop-in, Celery-compatible (ADR 0002) |
+| A7 | 2026-12-14 | Langfuse and Keycloak run in optional Compose profiles; tests use locally signed JWTs with the same claims | Always-on | 16 GB RAM budget with an 8B model loaded |
+| A8 | 2026-12-14 | Work on `main` with one local commit per phase; nothing pushed | Branch + PR per phase | Pushing creates a public repo, an outward-facing action left for the user |
+| A9 | 2026-12-14 | Repo docs in Markdown under /docs | HTML docs | The project prompt requires Markdown + Mermaid rendering on GitHub |
