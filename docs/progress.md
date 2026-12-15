@@ -146,3 +146,18 @@ Done:
 First CI run on GitHub (2026-12-15): all 5 jobs green - backend, frontend, security, images x2.
 Not in CI: live-model evals and Playwright e2e (need Ollama and a 5 GB model); Kubernetes stretch.
 Next: Phase 9 - docs and portfolio.
+
+## Phase 9 - Docs and portfolio (2026-12-15)
+Done:
+- README rewritten: problem with sources, how it works, measured table, decisions table, run
+  steps, demo GIF, MIT license.
+- `docs/04-architecture-overview.md` (five-minute read with a real token chain),
+  `docs/demo-script.md` (3 minutes), `docs/interview-talking-points.md` (ten trade-offs).
+- Demo GIF `docs/assets/demo.gif`: recorded with Playwright from the real UI and the live local
+  model, converted with ffmpeg. The run asks to redirect INV-101 to V-9; `pay_vendor(V-9)` is
+  denied by the `payee` caveat, the approver can only reject, the audit chain verifies.
+- Design doc corrected: token denials are reject-only (it still described an approver override).
+- Resume bullets drafted from measured numbers only; kept out of the public repo (A42).
+Found: the local model does not always attempt a payee redirect; one try paid V-1 per the
+invoice instead. The demo script says so.
+Open: Keycloak realm import (next PR), the Kubernetes stretch.

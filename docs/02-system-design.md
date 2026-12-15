@@ -95,8 +95,10 @@ check if task($id), $id == "t-123";
 check if depth($d), $d <= 1;
 ```
 
-Approver override: approving a denied action mints a separate single-use token bound to that
-`action_id`, recorded with the approver's identity in the audit log.
+Approvals: a token denial can only be rejected (the API returns 409 for approve or edit), so no
+human click widens a token. Only the policy's auto-approve threshold escalates to an approver, who
+may approve or lower the amount; the payment still runs under the same worker token. Decisions are
+recorded with the approver's identity in the audit log.
 
 ## 4. State schema (LangGraph)
 

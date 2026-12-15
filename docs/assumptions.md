@@ -45,3 +45,5 @@ the detail.
 | A38 | 2026-12-14 | Live-model evals and e2e stay local, not in CI | Self-hosted runner with Ollama | Free hosted runners have no GPU and limited disk; the deterministic eval gate runs in CI instead |
 | A39 | 2026-12-14 | Kubernetes stretch skipped | kind + Helm chart | Compose is the supported deployment; k8s adds no evidence for the differentiator |
 | A40 | 2026-12-14 | Project name PettyCash; repo chaitux/pettycash | Remit, Mandate, Allowance, keep agent-orchestrator | User chose it: each agent gets a small, task-bound float, never the company card. Python package stays `agentorch`, local folder unchanged |
+| A41 | 2026-12-15 | MIT license | Apache-2.0, no license | A public portfolio repo with no license is all-rights-reserved; MIT is the simplest permissive choice. Change it any time |
+| A42 | 2026-12-15 | Resume bullets not committed | a docs/resume.md in the repo | A public repo is not the place for job-search material; bullets were handed over directly |
