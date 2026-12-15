@@ -143,5 +143,6 @@ Done:
   `set_config`); Trivy found 9 fixable HIGH/CRITICAL in the backend image and 78 in the frontend
   image, from stale bases - now 0/0 after nginx 1.29-alpine and OS upgrades in the final stage;
   explicit non-root USER in the frontend image.
+First CI run on GitHub (2026-12-15): all 5 jobs green - backend, frontend, security, images x2.
 Not in CI: live-model evals and Playwright e2e (need Ollama and a 5 GB model); Kubernetes stretch.
 Next: Phase 9 - docs and portfolio.
