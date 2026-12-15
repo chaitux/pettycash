@@ -5,7 +5,7 @@ RUN npm ci --ignore-scripts
 COPY . .
 RUN npm run build
 
-FROM nginxinc/nginx-unprivileged:1.29-alpine
+FROM nginxinc/nginx-unprivileged:1.31-alpine
 # Base images lag OS security fixes; apply them (scanned by Trivy in CI).
 USER root
 RUN apk upgrade --no-cache
