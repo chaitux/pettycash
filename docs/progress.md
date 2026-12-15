@@ -123,7 +123,7 @@ Done:
 - Checked live: 4/4 Prometheus targets up, 7 rules loaded (promtool), dashboard provisioned and
   readable anonymously, one injected-invoice run produced worker metrics and a Langfuse trace
   "task start_run" with 22 spans.
-- Repo published: github.com/chaitux/agent-orchestrator (public), with README.
+- Repo published: github.com/chaitux/agent-orchestrator (public), with README. Renamed to PettyCash (github.com/chaitux/pettycash) on 2026-12-14.
 Found: minio/minio is no longer on Docker Hub (A34); collector 0.115.0 tag did not exist (0.140.0);
 a compose `environment:` override replaces the shared block, fixed by setting values in the anchor.
 Open: Keycloak realm import (`infra/keycloak/`) still missing - Phase 8 or 9.

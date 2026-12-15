@@ -24,7 +24,7 @@ export default function Login({ onLogin }: { onLogin: (s: Session) => void }) {
   };
   return (
     <main className="login">
-      <h1>Agent orchestrator</h1>
+      <h1>PettyCash</h1>
       <p>Sign in as a demo user.</p>
       <ul>
         {USERS.map((u) => (

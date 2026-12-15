@@ -1,4 +1,4 @@
-# Phase 5 - React frontend (agent-orchestrator)
+# Phase 5 - React frontend (PettyCash)
 
 ## Context
 Phases R to 4 are done and committed. The Phase 4 review fixes landed in `faef841`:

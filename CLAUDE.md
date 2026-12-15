@@ -1,4 +1,6 @@
-# agent-orchestrator
+# PettyCash
+
+Project name PettyCash (GitHub chaitux/pettycash); local folder ~/agent-orchestrator, Python package `agentorch`.
 
 Multi-agent orchestration (supervisor + workers, tools, memory, HITL) whose core differentiator is
 **attenuating delegation tokens**: each delegation hop can only narrow authority, and every tool

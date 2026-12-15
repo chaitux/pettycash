@@ -23,7 +23,7 @@ export default function App() {
   return (
     <Ctx.Provider value={session}>
       <header className="top">
-        <strong>Agent orchestrator</strong>
+        <strong>PettyCash</strong>
         <nav aria-label="Main">
           <NavLink to="/runs">Runs</NavLink>
           {can(session, "approver") && <NavLink to="/approvals">Approvals</NavLink>}

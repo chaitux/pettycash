@@ -1,4 +1,4 @@
-# Phase 0 - Requirements (agent-orchestrator)
+# Phase 0 - Requirements (PettyCash)
 
 ## Context
 Phase R picked **attenuating delegation tokens** as the core differentiator, and the user chose the

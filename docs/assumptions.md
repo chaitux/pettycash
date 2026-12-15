@@ -44,3 +44,4 @@ the detail.
 | A37 | 2026-12-14 | Images apply OS security upgrades at build time | Pinned base digests only | Bases lag fixes; Trivy gates on fixable HIGH/CRITICAL, so builds must pick fixes up. Dependabot bumps the bases |
 | A38 | 2026-12-14 | Live-model evals and e2e stay local, not in CI | Self-hosted runner with Ollama | Free hosted runners have no GPU and limited disk; the deterministic eval gate runs in CI instead |
 | A39 | 2026-12-14 | Kubernetes stretch skipped | kind + Helm chart | Compose is the supported deployment; k8s adds no evidence for the differentiator |
+| A40 | 2026-12-14 | Project name PettyCash; repo chaitux/pettycash | Remit, Mandate, Allowance, keep agent-orchestrator | User chose it: each agent gets a small, task-bound float, never the company card. Python package stays `agentorch`, local folder unchanged |

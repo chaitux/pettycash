@@ -1,8 +1,9 @@
-# agent-orchestrator
+# PettyCash
 
-[![ci](https://github.com/chaitux/agent-orchestrator/actions/workflows/ci.yml/badge.svg)](https://github.com/chaitux/agent-orchestrator/actions/workflows/ci.yml)
+[![ci](https://github.com/chaitux/pettycash/actions/workflows/ci.yml/badge.svg)](https://github.com/chaitux/pettycash/actions/workflows/ci.yml)
 
-A multi-agent system (supervisor + workers, tools, memory, human approval) where every delegation
+Multi-agent orchestration where every agent gets petty cash, not the company card: a supervisor and
+workers with tools, memory and human approval, where every delegation
 hop can only **narrow** authority. Each worker gets a signed, attenuated
 [Biscuit](https://www.biscuitsec.org/) token bound to the task: only the invoices named in the
 request, only their vendors as payees, an amount ceiling, a spend cap and an expiry. Every tool
