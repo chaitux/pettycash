@@ -25,7 +25,7 @@ call is verified against the token chain. See `docs/00-market-research.md`.
 - Phase 6 (tests and evals): done 2026-12-14. Results in docs/05-evals.md.
 - Phase 7 (observability): done 2026-12-14. `make up-obs`: Grafana :3000, Prometheus :9090, Langfuse :3001.
 - Phase 8 (CI/CD): done 2026-12-14. GitHub Actions ci.yml + release.yml, Dependabot.
-- Phase 9 (docs and portfolio): next.
+- Phase 9 (docs and portfolio): done 2026-12-15. Overview, demo script, talking points, demo GIF.
 
 ## Commands
 - `make up` (core stack, API on http://localhost:8010), `make down`, `make test`, `make lint`
